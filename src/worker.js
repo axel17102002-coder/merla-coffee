@@ -28,6 +28,7 @@ import { handler as adminMetricas } from "../backend/functions/admin-metricas.js
 import { handler as adminTelegram } from "../backend/functions/admin-telegram.js";
 import { handler as adminPush } from "../backend/functions/admin-push.js";
 import { handler as adminPresupuestos } from "../backend/functions/admin-presupuestos.js";
+import { handler as adminClientes } from "../backend/functions/admin-clientes.js";
 import { handler as presupuesto } from "../backend/functions/presupuesto.js";
 import { paginaPresupuesto } from "../backend/lib/presupuestos.js";
 import { handler as adminMail } from "../backend/functions/admin-mail.js";
@@ -64,6 +65,7 @@ const rutas = {
   "admin-telegram": adaptar(adminTelegram),
   "admin-push": adaptar(adminPush),
   "admin-presupuestos": adaptar(adminPresupuestos),
+  "admin-clientes": adaptar(adminClientes),
   "presupuesto": adaptar(presupuesto),
   "admin-mail": adaptar(adminMail),
   "admin-productos": adaptar(adminProductos),

@@ -218,5 +218,11 @@ una regla de precio/punto, va acá y aplica en ambos lados a la vez.
   pueden cargar como pedido manual; las libres (el armado con café del cliente,
   de la calculadora) no, porque no tienen stock. Migración:
   `migracion-push-presupuestos.sql`.
+- **CRM / Clientes** (`backend/lib/crm.js`, `/api/admin-clientes`, `/admin → Clientes`):
+  unifica minoristas y mayoristas cruzando `clientes`, `pedidos` y `presupuestos`
+  por email o teléfono normalizado, calcula LTV/favoritos y 5 segmentos
+  (`seguimiento`, `recompra`, `b2b`, `puntos`, `vip`). `clientes.email` ahora es
+  opcional para cargar leads sin mail (sin romper Club Merla); las notas viven en
+  `cliente_interacciones`. Migración: `migracion-crm.sql`.
 - **Sin credenciales de un servicio no se rompe nada**: mails (Brevo) y envío a
   domicilio (Zipnova) se degradan con aviso; el resto sigue funcionando.

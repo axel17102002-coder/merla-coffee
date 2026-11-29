@@ -1748,7 +1748,7 @@ function cerrarPedidoManual() {
   mensaje("#pm-mensaje");
 }
 
-// `datos` (opcional): { nombre, email, lineas: [{ presentacion, qty, precio }] }
+// `datos` (opcional): { nombre, email, origen, lineas: [{ presentacion, qty, precio }] }
 async function abrirPedidoManual(datos = null) {
   mensaje("#panel-message", "Cargando productos…");
   try {
@@ -1772,6 +1772,9 @@ async function abrirPedidoManual(datos = null) {
     if (datos) {
       $("#pm-nombre").value = datos.nombre || "";
       $("#pm-email").value = datos.email || "";
+      if (datos.origen && [...$("#pm-origen").options].some((o) => o.value === datos.origen)) {
+        $("#pm-origen").value = datos.origen;
+      }
     }
     totalManual();
     $("#pm-nombre").focus();
@@ -1872,6 +1875,7 @@ const DESTINOS = {
   pedidos: { seccion: "pedidos" },
   insights: { seccion: "insights" },
   productos: { seccion: "gestion", tab: "tab-productos", titulo: "Productos y stock" },
+  clientes: { seccion: "gestion", tab: "tab-clientes", titulo: "Clientes" },
   cupones: { seccion: "gestion", tab: "tab-cupones", titulo: "Cupones" },
   resenas: { seccion: "gestion", tab: "tab-resenas", titulo: "Reseñas" },
   presupuestos: { seccion: "gestion", tab: "tab-presupuestos", titulo: "Presupuestos" },
@@ -1890,7 +1894,7 @@ function irA(destino, { historial = true } = {}) {
     b.classList.toggle("nav__item--activo", b.dataset.ir === destino);
     if (b.dataset.ir === destino) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   });
-  $("#nav-mas").classList.toggle("nav__item--activo", ["cupones", "resenas", "presupuestos", "ajustes"].includes(destino));
+  $("#nav-mas").classList.toggle("nav__item--activo", ["clientes", "cupones", "resenas", "presupuestos", "ajustes"].includes(destino));
   cerrarMenuMas();
   if (d.seccion === "gestion") {
     $("#gestion-titulo").textContent = d.titulo;
@@ -1938,11 +1942,13 @@ $("#seccion-inicio").addEventListener("click", (e) => {
   const link = e.target.closest("[data-ir]");
   const atajo = e.target.closest("[data-atajo]");
   if (tarea) {
-    const { ir, etapa, ajustes } = tarea.dataset;
+    const { ir, etapa, ajustes, seg } = tarea.dataset;
     if (etapa) { etapaPedidos = etapa; filtroCanal = "todos"; $("#filtro-canal").value = "todos"; }
     if (ajustes) tabAjustes = ajustes;
+    if (seg) { segmentoClientes = seg; }
     irA(ir);
     if (etapa) renderPedidos();
+    if (seg) renderClientes();
   } else if (link) {
     irA(link.dataset.ir);
   } else if (atajo && atajo.dataset.atajo === "nuevo-pedido") {
@@ -1987,23 +1993,26 @@ function tareasPendientes() {
   const cobrar = en("por_cobrar"), preparar = en("por_preparar"), camino = en("en_camino");
   const resenas = (resenasCache || []).filter((r) => r.pendiente);
   const bajos = (productosInicio || []).filter((p) => p.activo && !p.descontinuado && Number(p.stock) <= STOCK_BAJO);
+  const seguimientos = Number((clientesResumen && clientesResumen.seguimiento) || 0);
   const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
   const tareas = [];
   if (preparar) tareas.push({ icono: "a-camion", ir: "pedidos", etapa: "por_preparar", texto: `${plural(preparar, "pedido", "pedidos")} por preparar`, nota: "Cobrados y todavía sin despachar" });
   if (cobrar) tareas.push({ icono: "a-chat", ir: "pedidos", etapa: "por_cobrar", texto: `${plural(cobrar, "pedido", "pedidos")} sin cobrar`, nota: "De WhatsApp o cargados a mano: marcalos cobrados cuando paguen" });
+  if (seguimientos) tareas.push({ icono: "a-clientes", ir: "clientes", seg: "seguimiento", texto: `${plural(seguimientos, "seguimiento pendiente", "seguimientos pendientes")}`, nota: "Contactos agendados para hoy o presupuestos sin respuesta" });
   if (resenas.length) tareas.push({ icono: "a-resenas", ir: "resenas", texto: `${plural(resenas.length, "reseña", "reseñas")} para aprobar`, nota: "No se publican hasta que las apruebes" });
   if (bajos.length) tareas.push({ icono: "a-alerta", ir: "productos", texto: `Stock bajo en ${plural(bajos.length, "producto", "productos")}`, nota: bajos.map((p) => `${p.nombre} (${p.stock})`).join(", ") });
   if (pushPendiente) tareas.push({ icono: "a-alerta", ir: "ajustes", ajustes: "tab-avisos", texto: "Activá las notificaciones en este dispositivo", nota: "Te avisa cada venta aunque el panel esté cerrado" });
   if (camino) tareas.push({ icono: "a-pedidos", ir: "pedidos", etapa: "en_camino", texto: `${plural(camino, "pedido", "pedidos")} en camino`, nota: "Marcalos entregados cuando lleguen" });
-  return { tareas, despachar: cobrar + preparar, resenas: resenas.length, bajos: bajos.length };
+  return { tareas, despachar: cobrar + preparar, resenas: resenas.length, bajos: bajos.length, seguimientos };
 }
 
-function actualizarBadges({ despachar, resenas, bajos }) {
-  const poner = (id, n) => { const b = $(id); b.hidden = !n; b.textContent = n || ""; };
+function actualizarBadges({ despachar, resenas, bajos, seguimientos }) {
+  const poner = (id, n) => { const b = $(id); if (!b) return; b.hidden = !n; b.textContent = n || ""; };
   poner("#badge-pedidos", despachar);
   poner("#badge-productos", bajos);
   poner("#badge-resenas", resenas);
-  $("#badge-mas").hidden = !resenas;
+  poner("#badge-clientes", seguimientos);
+  $("#badge-mas").hidden = !(resenas || seguimientos);
 }
 
 function renderInicio() {
@@ -2025,7 +2034,7 @@ function renderInicio() {
     kpiInicio("Este mes", ventasEntre(inicioMes, manana), ventasEntre(inicioMesPrevio, mismoDiaMesPrevio), "vs. el mes pasado a esta altura");
 
   $("#inicio-tareas").innerHTML = pend.tareas.length
-    ? pend.tareas.map((t) => `<button class="tarea" data-tarea data-ir="${t.ir}"${t.etapa ? ` data-etapa="${t.etapa}"` : ""}${t.ajustes ? ` data-ajustes="${t.ajustes}"` : ""}>
+    ? pend.tareas.map((t) => `<button class="tarea" data-tarea data-ir="${t.ir}"${t.etapa ? ` data-etapa="${t.etapa}"` : ""}${t.ajustes ? ` data-ajustes="${t.ajustes}"` : ""}${t.seg ? ` data-seg="${t.seg}"` : ""}>
           <span class="tarea__ico"><svg><use href="#${t.icono}"/></svg></span>
           <span class="tarea__texto"><strong>${escapar(t.texto)}</strong><small>${escapar(t.nota)}</small></span>
           <svg class="tarea__flecha"><use href="#a-flecha"/></svg>
@@ -4128,13 +4137,14 @@ async function asegurarCatalogoPresu() {
   catalogoPresu = productos.filter((p) => presentacionesDe(p).length);
 }
 
-async function abrirFormPresu(p = null) {
+async function abrirFormPresu(p = null, prefill = null) {
   try { await asegurarCatalogoPresu(); } catch (err) { return mensaje("#pre-mensaje", `⚠️ ${err.message}`); }
   presuEditando = p ? p.id : null;
+  const src = p || prefill || {};
   $("#pre-titulo").textContent = p ? `Editar presupuesto ${numeroPresu(p.numero)}` : "Nuevo presupuesto";
-  $("#pre-nombre").value = p ? p.cliente_nombre : "";
-  $("#pre-telefono").value = p ? p.cliente_telefono || "" : "";
-  $("#pre-email").value = p ? p.cliente_email || "" : "";
+  $("#pre-nombre").value = src.cliente_nombre || "";
+  $("#pre-telefono").value = src.cliente_telefono || "";
+  $("#pre-email").value = src.cliente_email || "";
   $("#pre-descuento").value = p ? String(p.descuento_porcentaje).replace(".", ",") : "0";
   $("#pre-validez").value = p ? String(p.validez_dias) : "15";
   $("#pre-notas").value = p ? p.notas || "" : "";
@@ -4278,6 +4288,639 @@ $("#pre-calc-agregar").addEventListener("click", () => {
   toast(`Agregado: ${cantidad} × ${formato.format(precioArmado)}`);
 });
 
+// ===== CRM / Clientes =====
+// Directorio unificado de minoristas, mayoristas y cafeterías. Cruza
+// `clientes`, `pedidos` y `presupuestos` en el servidor (admin-clientes.js) y
+// permite gestionar etapas, notas, puntos, próximos contactos y WhatsApp.
+let clientesCache = [];
+let clientesResumen = { total: 0, seguimiento: 0, recompra: 0, b2b: 0, puntos: 0, vip: 0 };
+let clientesTieneMigracion = true;
+let segmentoClientes = "todos";
+let filtroEtapaCliente = "todas";
+let busquedaClientes = "";
+let clienteAbierto = null; // `clave` del cliente abierto en el panel lateral
+let clienteDetalleDatos = { pedidos: [], presupuestos: [], interacciones: [], cargando: false };
+let clienteEditando = false;
+
+const CLI_TIPOS = { minorista: "Minorista", mayorista: "Mayorista", cafeteria: "Cafetería", evento: "Evento / Empresa" };
+const CLI_ETAPAS = { prospecto: "Prospecto", contactado: "Contactado", muestra: "Muestra enviada", presupuestado: "Presupuestado", cliente: "Cliente", inactivo: "Inactivo" };
+const CLI_INTER = { nota: "📝 Nota", whatsapp: "💬 WhatsApp", llamada: "📞 Llamada", mail: "✉️ Mail", muestra: "☕ Muestra" };
+
+function telWhatsapp(tel) {
+  let d = String(tel || "").replace(/\D/g, "");
+  if (!d) return "";
+  if (!d.startsWith("54")) {
+    d = d.replace(/^0/, "");
+    if (d.length > 10) d = d.replace(/^(\d{2,4})15/, "$1");
+    d = "549" + d;
+  }
+  return d;
+}
+
+// Plantillas de WhatsApp personalizadas según el historial real del cliente
+function plantillasWhatsApp(c) {
+  const pila = (c.nombre || "").trim().split(/\s+/)[0] || "";
+  const saludo = pila ? `¡Hola ${pila}!` : "¡Hola!";
+  const fav = c.favoritos && c.favoritos[0] ? c.favoritos[0].nombre : "";
+  const lista = [];
+  if (c.presupuestoPendiente) {
+    lista.push({
+      id: "presu",
+      etiqueta: `Seguimiento presupuesto ${numeroPresu(c.presupuestoPendiente.numero)}`,
+      texto: `${saludo} ¿Cómo andás? Te escribo por el presupuesto ${numeroPresu(c.presupuestoPendiente.numero)} de Merla Coffee que te pasé hace unos días. ¿Pudiste verlo o tenés alguna duda?`,
+    });
+  }
+  if (c.etapa === "muestra") {
+    lista.push({
+      id: "muestra",
+      etiqueta: "Seguimiento de muestra",
+      texto: `${saludo} ¿Cómo resultó la muestra de drip bags de Merla Coffee? Cuando quieras lo charlamos y armamos una propuesta a medida.`,
+    });
+  }
+  if (c.segmentos && c.segmentos.puntos) {
+    lista.push({
+      id: "puntos",
+      etiqueta: `Avisar ${c.puntos} pts Club Merla`,
+      texto: `${saludo} Te escribo de Merla Coffee ☕ Te aviso que ya juntaste ${c.puntos} puntos Club Merla y podés canjear ${formato.format(CONFIG.fidelidad.canjeDescuento)} OFF en tu próximo pedido en merlacoffee.com.ar`,
+    });
+  }
+  if (c.cantidadPedidos > 0) {
+    lista.push({
+      id: "recompra",
+      etiqueta: fav ? `Recompra (${fav})` : "Recordatorio de recompra",
+      texto: fav
+        ? `${saludo} ¿Cómo venís de café? ☕ Te escribo de Merla Coffee porque hace un tiempo probaste ${fav} y tenemos lotes frescos disponibles en merlacoffee.com.ar`
+        : `${saludo} ¿Cómo venís de café? ☕ Te escribo de Merla Coffee para contarte que tenemos lotes frescos de drip bags disponibles en merlacoffee.com.ar`,
+    });
+  }
+  lista.push({
+    id: "libre",
+    etiqueta: "Mensaje libre",
+    texto: `${saludo} Te escribo de Merla Coffee ☕ `,
+  });
+  return lista;
+}
+
+function linkWaCliente(c, texto) {
+  const tel = telWhatsapp(c.telefono);
+  return `https://wa.me/${tel}?text=${encodeURIComponent(texto || "")}`;
+}
+
+async function cargarClientes({ silencioso = false } = {}) {
+  if (!silencioso) mensaje("#cli-mensaje", "Cargando clientes…", true);
+  try {
+    const d = await api("/api/admin-clientes");
+    clientesCache = Array.isArray(d.clientes) ? d.clientes : [];
+    clientesResumen = d.resumen || clientesResumen;
+    clientesTieneMigracion = d.tieneMigracion !== false;
+    if (!silencioso) {
+      mensaje("#cli-mensaje", clientesTieneMigracion ? "" : "⚠️ Corré supabase/migracion-crm.sql en Supabase para guardar notas, etapas y seguimientos. Mientras tanto podés ver el directorio armado desde tus pedidos.");
+    }
+    renderClientes();
+    renderInicio();
+  } catch (err) {
+    if (!silencioso) mensaje("#cli-mensaje", `⚠️ ${err.message}`);
+  }
+}
+
+function clientesFiltrados() {
+  let lista = clientesCache;
+  if (segmentoClientes !== "todos") {
+    lista = lista.filter((c) => c.segmentos && c.segmentos[segmentoClientes]);
+  }
+  if (filtroEtapaCliente !== "todas") {
+    lista = lista.filter((c) => c.etapa === filtroEtapaCliente);
+  }
+  const q = busquedaClientes.trim().toLowerCase();
+  if (q) {
+    lista = lista.filter((c) => [
+      c.nombre, c.empresa, c.email, c.telefono, c.instagram, c.ciudad, c.provincia,
+      (c.etiquetas || []).join(" "), (c.favoritos || []).map((f) => f.nombre).join(" "),
+    ].join(" ").toLowerCase().includes(q));
+  }
+  return lista;
+}
+
+function filaCliente(c) {
+  const titulo = c.empresa ? `${c.empresa} · ${c.nombre}` : c.nombre;
+  const sub = [
+    c.email || c.telefono || (c.instagram ? `@${c.instagram}` : ""),
+    c.ciudad,
+    c.favoritos && c.favoritos[0] ? `☕ ${c.favoritos[0].nombre}` : "",
+  ].filter(Boolean).join(" · ");
+
+  const chips = [];
+  if (c.segmentos.seguimiento) {
+    chips.push(`<span class="cli-chip cli-chip--alerta">⏰ ${c.presupuestoPendiente ? `Presu ${numeroPresu(c.presupuestoPendiente.numero)} (${c.presupuestoPendiente.dias}d)` : `Seguir ${escapar(c.proximo_contacto || "hoy")}`}</span>`);
+  }
+  if (c.tipo !== "minorista") chips.push(`<span class="cli-chip cli-chip--b2b">${escapar(CLI_TIPOS[c.tipo] || c.tipo)}</span>`);
+  if (c.etapa && c.etapa !== "cliente") chips.push(`<span class="cli-chip">${escapar(CLI_ETAPAS[c.etapa] || c.etapa)}</span>`);
+  if (c.segmentos.vip) chips.push(`<span class="cli-chip cli-chip--vip">VIP</span>`);
+  if (c.segmentos.puntos) chips.push(`<span class="cli-chip cli-chip--puntos">⭐ ${c.puntos} pts</span>`);
+  for (const tag of (c.etiquetas || []).slice(0, 2)) chips.push(`<span class="cli-chip">#${escapar(tag)}</span>`);
+
+  const actividad = c.ultimaCompra
+    ? `${c.cantidadPedidos} compra${c.cantidadPedidos === 1 ? "" : "s"} · hace ${c.diasSinComprar}d`
+    : c.presupuestosCount
+      ? `${c.presupuestosCount} presu.`
+      : "Sin compras";
+
+  return `<article class="cli-fila${c.segmentos.seguimiento ? " cli-fila--alerta" : ""}${c.clave === clienteAbierto ? " cli-fila--abierto" : ""}" data-cli-abrir="${escapar(c.clave)}" tabindex="0">
+      <div class="cli-fila__nombre">
+        <strong>${escapar(titulo)}</strong>
+        <small>${escapar(sub || "Sin datos de contacto")}</small>
+      </div>
+      <div class="cli-fila__chips">${chips.join("")}</div>
+      <div class="cli-fila__num">
+        <strong>${c.gastado ? formato.format(c.gastado) : "—"}</strong>
+        <small>${escapar(actividad)}</small>
+      </div>
+    </article>`;
+}
+
+function renderClientes() {
+  const cont = $("#cli-lista");
+  if (!cont) return;
+  document.querySelectorAll("#cli-segmentos [data-seg]").forEach((b) => {
+    const seg = b.dataset.seg;
+    b.classList.toggle("etapa-activa", seg === segmentoClientes);
+    const badge = b.querySelector("[data-seg-cuenta]");
+    if (badge) {
+      const n = seg === "todos" ? clientesResumen.total : (clientesResumen[seg] || 0);
+      badge.textContent = n || "";
+      badge.hidden = !n;
+    }
+  });
+
+  const lista = clientesFiltrados();
+  if (!lista.length) {
+    cont.innerHTML = `<div class="vacio">${busquedaClientes ? `Ningún contacto coincide con “${escapar(busquedaClientes)}”.` : "No hay clientes en este segmento."}</div>`;
+  } else {
+    cont.innerHTML = lista.map(filaCliente).join("");
+  }
+  if (clienteAbierto) renderClienteDetalle();
+}
+
+function clienteActual() {
+  return clientesCache.find((c) => c.clave === clienteAbierto) || null;
+}
+
+async function abrirClienteDetalle(clave) {
+  clienteAbierto = clave;
+  clienteEditando = false;
+  const c = clienteActual();
+  if (!c) return;
+  $("#cli-detalle").hidden = false;
+  clienteDetalleDatos = { pedidos: [], presupuestos: [], interacciones: [], cargando: true };
+  renderClientes();
+  try {
+    const qp = new URLSearchParams({ detalle: "1" });
+    if (c.id) qp.set("id", c.id);
+    if (c.email) qp.set("email", c.email);
+    if (c.telefono) qp.set("tel", c.telefono);
+    if (!c.email && !c.telefono && c.nombre) qp.set("nombre", c.nombre);
+    const d = await api(`/api/admin-clientes?${qp.toString()}`);
+    if (clienteAbierto !== clave) return;
+    clienteDetalleDatos = {
+      pedidos: d.pedidos || [],
+      presupuestos: d.presupuestos || [],
+      interacciones: d.interacciones || [],
+      cargando: false,
+    };
+  } catch {
+    clienteDetalleDatos.cargando = false;
+  }
+  renderClienteDetalle();
+}
+
+function cerrarClienteDetalle() {
+  clienteAbierto = null;
+  clienteEditando = false;
+  $("#cli-detalle").hidden = true;
+  renderClientes();
+}
+
+function renderClienteDetalle() {
+  const c = clienteActual();
+  const caja = $("#cli-detalle-cuerpo");
+  if (!c || !caja) { $("#cli-detalle").hidden = true; return; }
+
+  const plantillas = plantillasWhatsApp(c);
+  const favsHtml = c.favoritos && c.favoritos.length
+    ? `<div class="cli-fila__chips">${c.favoritos.map((f) => `<span class="cli-chip cli-chip--vip">☕ ${escapar(f.nombre)} (${f.unidades} u.)</span>`).join("")}</div>`
+    : `<p class="cli-ficha__sub">Todavía sin compras para calcular preferencias.</p>`;
+
+  const contactoLinea = [
+    c.email,
+    c.telefono && `Tel ${c.telefono}`,
+    c.instagram && `@${c.instagram}`,
+    [c.ciudad, c.provincia].filter(Boolean).join(", "),
+  ].filter(Boolean).join(" · ");
+
+  // Timeline unificada: interacciones + pedidos + presupuestos ordenados por fecha
+  const eventos = [];
+  for (const it of clienteDetalleDatos.interacciones || []) {
+    eventos.push({
+      tipo: "inter",
+      fecha: it.creado,
+      html: `<div class="cli-evento cli-evento--inter">
+          <div class="cli-evento__top">
+            <strong>${escapar(CLI_INTER[it.tipo] || it.tipo)}</strong>
+            <span>${new Date(it.creado).toLocaleString("es-AR", { dateStyle: "medium", timeStyle: "short" })}
+              <button type="button" class="p-btn p-texto p-sm" style="height:auto" data-cli-borrar-inter="${escapar(it.id)}" title="Borrar nota">✕</button>
+            </span>
+          </div>
+          <div class="cli-evento__texto">${escapar(it.texto)}</div>
+        </div>`,
+    });
+  }
+  for (const p of clienteDetalleDatos.pedidos || []) {
+    const itemsTxt = (p.items || []).map((i) => `${i.qty}× ${i.nombre}`).join(" · ");
+    eventos.push({
+      tipo: "pedido",
+      fecha: p.creado,
+      html: `<div class="cli-evento cli-evento--pedido" data-cli-ver-pedido="${escapar(p.id)}">
+          <div class="cli-evento__top">
+            <strong>🧾 Pedido ${escapar(numeroDe(p))} · ${formato.format(p.total || 0)}</strong>
+            <span>${escapar(p.estado)} · ${new Date(p.creado).toLocaleDateString("es-AR", { dateStyle: "medium" })}</span>
+          </div>
+          <div class="cli-evento__texto">${escapar(itemsTxt || CANALES[p.origen] || p.origen)}</div>
+        </div>`,
+    });
+  }
+  for (const pr of clienteDetalleDatos.presupuestos || []) {
+    eventos.push({
+      tipo: "presupuesto",
+      fecha: pr.creado,
+      html: `<div class="cli-evento cli-evento--presupuesto">
+          <div class="cli-evento__top">
+            <strong>📄 Presupuesto ${escapar(numeroPresu(pr.numero))} · ${formato.format(pr.total || 0)}</strong>
+            <span>${escapar(ESTADOS_PRESU[pr.estado] || pr.estado)} · ${new Date(pr.creado).toLocaleDateString("es-AR", { dateStyle: "medium" })}</span>
+          </div>
+          <div class="cli-evento__texto"><a href="${escapar(linkPresu(pr))}" target="_blank" rel="noopener">Abrir presupuesto ↗</a></div>
+        </div>`,
+    });
+  }
+  eventos.sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
+
+  const editorHtml = clienteEditando ? `
+    <form class="cli-edit-form" id="cli-edit-form">
+      <div class="cli-controles">
+        <label>Nombre<input id="ce-nombre" maxlength="120" value="${escapar(c.nombre)}"></label>
+        <label>Empresa<input id="ce-empresa" maxlength="120" value="${escapar(c.empresa)}"></label>
+      </div>
+      <div class="cli-controles">
+        <label>Tipo<select id="ce-tipo">${Object.entries(CLI_TIPOS).map(([k, v]) => `<option value="${k}"${c.tipo === k ? " selected" : ""}>${v}</option>`).join("")}</select></label>
+        <label>Teléfono<input id="ce-tel" maxlength="40" value="${escapar(c.telefono)}"></label>
+      </div>
+      <div class="cli-controles">
+        <label>Email<input id="ce-email" type="email" maxlength="160" value="${escapar(c.email)}"></label>
+        <label>Instagram<input id="ce-ig" maxlength="60" value="${escapar(c.instagram)}"></label>
+      </div>
+      <div class="cli-controles">
+        <label>Ciudad<input id="ce-ciudad" maxlength="80" value="${escapar(c.ciudad)}"></label>
+        <label>Provincia<input id="ce-provincia" maxlength="80" value="${escapar(c.provincia)}"></label>
+      </div>
+      <label>Etiquetas (separadas por coma)<input id="ce-etiquetas" maxlength="200" value="${escapar((c.etiquetas || []).join(", "))}"></label>
+      <label>Notas fijas<textarea id="ce-notas" rows="2" maxlength="2000">${escapar(c.notas)}</textarea></label>
+      <div class="pre-botones">
+        <button type="button" class="p-btn p-sec p-sm" data-cli-accion="cerrar-editar">Cancelar</button>
+        <button type="submit" class="p-btn p-pri p-sm" id="ce-guardar">Guardar</button>
+      </div>
+    </form>` : "";
+
+  caja.innerHTML = `<div class="cli-ficha">
+      <div class="cli-ficha__head">
+        <h3>${escapar(c.empresa ? `${c.empresa} · ${c.nombre}` : c.nombre)}</h3>
+        <p class="cli-ficha__sub">${escapar(contactoLinea || "Sin datos de contacto")}</p>
+        ${c.notas ? `<p class="cli-ficha__sub">📌 ${escapar(c.notas)}</p>` : ""}
+        ${(c.etiquetas || []).length ? `<div class="cli-fila__chips">${c.etiquetas.map((t) => `<span class="cli-chip">#${escapar(t)}</span>`).join("")}</div>` : ""}
+      </div>
+
+      <div class="cli-ficha__kpis">
+        <div class="cli-kpi"><span>Total comprado</span><strong>${formato.format(c.gastado || 0)}</strong></div>
+        <div class="cli-kpi"><span>Pedidos · ticket</span><strong>${c.cantidadPedidos}${c.ticketPromedio ? ` · ${formato.format(c.ticketPromedio)}` : ""}</strong></div>
+        <div class="cli-kpi"><span>Última compra</span><strong>${c.ultimaCompra ? `Hace ${c.diasSinComprar} d` : "—"}</strong></div>
+        <div class="cli-kpi"><span>Club Merla</span><strong>⭐ ${c.puntos} pts</strong></div>
+      </div>
+
+      <div class="cli-ficha__acciones">
+        ${c.telefono ? `<div class="cli-wa-box">
+          <select id="cli-wa-tpl" aria-label="Plantilla de WhatsApp">${plantillas.map((pl, i) => `<option value="${i}">${escapar(pl.etiqueta)}</option>`).join("")}</select>
+          <a class="p-btn p-pri p-sm" id="cli-wa-btn" href="${escapar(linkWaCliente(c, plantillas[0].texto))}" target="_blank" rel="noopener"><svg class="ico"><use href="#a-chat"/></svg>WhatsApp</a>
+        </div>` : ""}
+        <button type="button" class="p-btn p-sec p-sm" data-cli-accion="presupuesto"><svg class="ico"><use href="#a-presupuesto"/></svg>Nuevo presupuesto</button>
+        <button type="button" class="p-btn p-sec p-sm" data-cli-accion="pedido"><svg class="ico"><use href="#a-mas-uno"/></svg>Nuevo pedido</button>
+        <button type="button" class="p-btn p-sec p-sm" data-cli-accion="editar">${clienteEditando ? "Cerrar edición" : "Editar ficha"}</button>
+        ${c.id && c.cantidadPedidos === 0 ? `<button type="button" class="p-btn p-texto p-sm" data-cli-accion="eliminar"><svg class="ico"><use href="#a-tacho"/></svg>Eliminar</button>` : ""}
+      </div>
+
+      ${editorHtml}
+
+      <div class="cli-sec">
+        <h4>Seguimiento comercial</h4>
+        <div class="cli-controles">
+          <label>Etapa
+            <select id="cli-det-etapa">${Object.entries(CLI_ETAPAS).map(([k, v]) => `<option value="${k}"${c.etapa === k ? " selected" : ""}>${v}</option>`).join("")}</select>
+          </label>
+          <label>Próximo contacto
+            <input id="cli-det-proximo" type="date" value="${escapar(c.proximo_contacto ? String(c.proximo_contacto).slice(0, 10) : "")}">
+          </label>
+        </div>
+      </div>
+
+      <div class="cli-sec">
+        <h4>Cafés favoritos</h4>
+        ${favsHtml}
+      </div>
+
+      <div class="cli-sec">
+        <h4>Ajustar puntos Club Merla</h4>
+        <form class="cli-puntos-form" id="cli-puntos-form">
+          <input id="cli-pts-delta" type="number" step="1" placeholder="+50 / -50" required aria-label="Puntos a sumar o restar">
+          <input id="cli-pts-motivo" maxlength="200" placeholder="Motivo (ej. promo Instagram)" aria-label="Motivo del ajuste">
+          <button type="submit" class="p-btn p-sec p-sm" id="cli-pts-btn">Aplicar</button>
+        </form>
+      </div>
+
+      <div class="cli-sec">
+        <h4>Registrar interacción</h4>
+        <form class="cli-inter-form" id="cli-inter-form">
+          <div class="cli-inter-form__top">
+            <select id="cli-inter-tipo" aria-label="Tipo de interacción">${Object.entries(CLI_INTER).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>
+            <input id="cli-inter-proximo" type="date" value="${escapar(c.proximo_contacto ? String(c.proximo_contacto).slice(0, 10) : "")}" title="Actualizar próximo contacto (opcional)" aria-label="Próximo contacto">
+          </div>
+          <textarea id="cli-inter-texto" rows="2" maxlength="1000" required placeholder="Ej.: Le mandé muestras de Brasil y Colombia, volver a escribirle el jueves."></textarea>
+          <div class="pre-botones"><button type="submit" class="p-btn p-pri p-sm" id="cli-inter-btn">Guardar en historial</button></div>
+        </form>
+      </div>
+
+      <div class="cli-sec">
+        <h4>Historial (${eventos.length})</h4>
+        <div class="cli-timeline">
+          ${clienteDetalleDatos.cargando ? `<p class="cli-ficha__sub">Cargando historial…</p>` : eventos.length ? eventos.map((e) => e.html).join("") : `<p class="cli-ficha__sub">Sin movimientos todavía.</p>`}
+        </div>
+      </div>
+    </div>`;
+
+  // Actualiza el link de WhatsApp cuando cambia la plantilla elegida
+  const selWa = $("#cli-wa-tpl");
+  if (selWa) {
+    selWa.addEventListener("change", () => {
+      const pl = plantillas[Number(selWa.value)] || plantillas[0];
+      $("#cli-wa-btn").href = linkWaCliente(c, pl.texto);
+    });
+  }
+}
+
+// Eventos de la vista Clientes
+$("#cli-nuevo").addEventListener("click", () => {
+  const form = $("#cli-form");
+  form.hidden = !form.hidden;
+  if (!form.hidden) {
+    form.reset();
+    mensaje("#cli-form-mensaje", "");
+    $("#cli-nombre").focus();
+  }
+});
+$("#cli-cancelar").addEventListener("click", () => { $("#cli-form").hidden = true; });
+$("#cli-reload").addEventListener("click", () => cargarClientes());
+
+$("#cli-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = $("#cli-guardar");
+  cargando(btn, true);
+  mensaje("#cli-form-mensaje", "");
+  try {
+    const r = await api("/api/admin-clientes", {
+      method: "POST",
+      body: JSON.stringify({
+        nombre: $("#cli-nombre").value.trim(),
+        empresa: $("#cli-empresa").value.trim(),
+        tipo: $("#cli-tipo").value,
+        etapa: $("#cli-etapa").value,
+        telefono: $("#cli-telefono").value.trim(),
+        email: $("#cli-email").value.trim(),
+        instagram: $("#cli-instagram").value.trim(),
+        ciudad: $("#cli-ciudad").value.trim(),
+        proximo_contacto: $("#cli-proximo").value || null,
+        etiquetas: $("#cli-etiquetas").value,
+        notas: $("#cli-notas").value.trim(),
+      }),
+    });
+    $("#cli-form").reset();
+    $("#cli-form").hidden = true;
+    await cargarClientes({ silencioso: true });
+    toast(`✅ Contacto guardado`);
+    if (r.cliente && r.cliente.id) abrirClienteDetalle(r.cliente.id);
+  } catch (err) {
+    mensaje("#cli-form-mensaje", `⚠️ ${err.message}`);
+  } finally {
+    cargando(btn, false);
+  }
+});
+
+$("#cli-segmentos").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-seg]");
+  if (!b) return;
+  segmentoClientes = b.dataset.seg;
+  renderClientes();
+});
+$("#cli-etapa-filtro").addEventListener("change", (e) => {
+  filtroEtapaCliente = e.target.value;
+  renderClientes();
+});
+$("#cli-buscar").addEventListener("input", (e) => {
+  busquedaClientes = e.target.value;
+  $("#cli-buscar-limpiar").hidden = !busquedaClientes;
+  renderClientes();
+});
+$("#cli-buscar-limpiar").addEventListener("click", () => {
+  busquedaClientes = "";
+  $("#cli-buscar").value = "";
+  $("#cli-buscar-limpiar").hidden = true;
+  renderClientes();
+  $("#cli-buscar").focus();
+});
+
+$("#cli-lista").addEventListener("click", (e) => {
+  const fila = e.target.closest("[data-cli-abrir]");
+  if (fila) abrirClienteDetalle(fila.dataset.cliAbrir);
+});
+$("#cli-lista").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" && e.key !== " ") return;
+  const fila = e.target.closest("[data-cli-abrir]");
+  if (fila) { e.preventDefault(); abrirClienteDetalle(fila.dataset.cliAbrir); }
+});
+$("#cli-detalle").addEventListener("click", (e) => {
+  if (e.target.closest("[data-cerrar-cli-detalle]")) return cerrarClienteDetalle();
+  const verPed = e.target.closest("[data-cli-ver-pedido]");
+  if (verPed) {
+    cerrarClienteDetalle();
+    irA("pedidos");
+    abrirDetalle(verPed.dataset.cliVerPedido);
+    return;
+  }
+  const borrarInter = e.target.closest("[data-cli-borrar-inter]");
+  if (borrarInter) {
+    if (!confirm("¿Borrar esta nota del historial?")) return;
+    api(`/api/admin-clientes?interaccion_id=${encodeURIComponent(borrarInter.dataset.cliBorrarInter)}`, { method: "DELETE" })
+      .then(() => abrirClienteDetalle(clienteAbierto))
+      .catch((err) => toast(`⚠️ ${err.message}`));
+    return;
+  }
+  const acc = e.target.closest("[data-cli-accion]");
+  if (!acc) return;
+  const c = clienteActual();
+  if (!c) return;
+  const a = acc.dataset.cliAccion;
+  if (a === "editar" || a === "cerrar-editar") {
+    clienteEditando = a === "editar" ? !clienteEditando : false;
+    renderClienteDetalle();
+  } else if (a === "presupuesto") {
+    cerrarClienteDetalle();
+    irA("presupuestos");
+    abrirFormPresu(null, {
+      cliente_nombre: c.empresa ? `${c.empresa} (${c.nombre})` : c.nombre,
+      cliente_telefono: c.telefono,
+      cliente_email: c.email,
+    });
+  } else if (a === "pedido") {
+    cerrarClienteDetalle();
+    irA("pedidos");
+    if (!$("#pedido-manual").hidden) cerrarPedidoManual();
+    abrirPedidoManual({
+      nombre: c.empresa ? `${c.empresa} (${c.nombre})` : c.nombre,
+      email: c.email,
+      origen: c.tipo === "minorista" ? "directa" : "mayorista",
+    });
+  } else if (a === "eliminar") {
+    if (!confirm(`¿Eliminar a «${c.nombre}» del CRM?`)) return;
+    api(`/api/admin-clientes?id=${encodeURIComponent(c.id)}`, { method: "DELETE" })
+      .then(() => { cerrarClienteDetalle(); cargarClientes({ silencioso: true }); toast("Contacto eliminado"); })
+      .catch((err) => toast(`⚠️ ${err.message}`));
+  }
+});
+
+// Guardado rápido de Etapa y Próximo contacto desde el panel lateral
+$("#cli-detalle").addEventListener("change", async (e) => {
+  if (e.target.id !== "cli-det-etapa" && e.target.id !== "cli-det-proximo") return;
+  const c = clienteActual();
+  if (!c) return;
+  const payload = {
+    id: c.id,
+    nombre: c.nombre,
+    email: c.email,
+    telefono: c.telefono,
+    tipo: c.tipo,
+    [e.target.id === "cli-det-etapa" ? "etapa" : "proximo_contacto"]: e.target.value || null,
+  };
+  try {
+    const r = await api("/api/admin-clientes", { method: "PATCH", body: JSON.stringify(payload) });
+    await cargarClientes({ silencioso: true });
+    if (r.cliente && r.cliente.id) clienteAbierto = r.cliente.id;
+    renderClienteDetalle();
+    toast("✅ Seguimiento guardado");
+  } catch (err) {
+    toast(`⚠️ ${err.message}`);
+  }
+});
+
+$("#cli-detalle").addEventListener("submit", async (e) => {
+  const c = clienteActual();
+  if (!c) return;
+  if (e.target.id === "cli-edit-form") {
+    e.preventDefault();
+    const btn = $("#ce-guardar");
+    cargando(btn, true);
+    try {
+      const r = await api("/api/admin-clientes", {
+        method: "PATCH",
+        body: JSON.stringify({
+          id: c.id,
+          nombre: $("#ce-nombre").value.trim(),
+          empresa: $("#ce-empresa").value.trim(),
+          tipo: $("#ce-tipo").value,
+          telefono: $("#ce-tel").value.trim(),
+          email: $("#ce-email").value.trim(),
+          instagram: $("#ce-ig").value.trim(),
+          ciudad: $("#ce-ciudad").value.trim(),
+          provincia: $("#ce-provincia").value.trim(),
+          etiquetas: $("#ce-etiquetas").value,
+          notas: $("#ce-notas").value.trim(),
+        }),
+      });
+      clienteEditando = false;
+      await cargarClientes({ silencioso: true });
+      if (r.cliente && r.cliente.id) clienteAbierto = r.cliente.id;
+      renderClienteDetalle();
+      toast("✅ Ficha actualizada");
+    } catch (err) {
+      toast(`⚠️ ${err.message}`);
+      cargando(btn, false);
+    }
+  } else if (e.target.id === "cli-inter-form") {
+    e.preventDefault();
+    const btn = $("#cli-inter-btn");
+    cargando(btn, true);
+    try {
+      const r = await api("/api/admin-clientes", {
+        method: "POST",
+        body: JSON.stringify({
+          accion: "interaccion",
+          cliente_id: c.id,
+          nombre: c.nombre,
+          email: c.email,
+          telefono: c.telefono,
+          tipo: $("#cli-inter-tipo").value,
+          texto: $("#cli-inter-texto").value.trim(),
+          proximo_contacto: $("#cli-inter-proximo").value || null,
+        }),
+      });
+      await cargarClientes({ silencioso: true });
+      const nuevaClave = (r.cliente && r.cliente.id) || clienteAbierto;
+      await abrirClienteDetalle(nuevaClave);
+      toast("✅ Interacción guardada");
+    } catch (err) {
+      toast(`⚠️ ${err.message}`);
+      cargando(btn, false);
+    }
+  } else if (e.target.id === "cli-puntos-form") {
+    e.preventDefault();
+    const delta = Number($("#cli-pts-delta").value);
+    const motivo = $("#cli-pts-motivo").value.trim();
+    if (!delta) return;
+    if (!confirm(`¿${delta > 0 ? "Sumar" : "Restar"} ${Math.abs(delta)} puntos Club Merla a ${c.nombre}?`)) return;
+    const btn = $("#cli-pts-btn");
+    cargando(btn, true);
+    try {
+      const r = await api("/api/admin-clientes", {
+        method: "POST",
+        body: JSON.stringify({
+          accion: "puntos",
+          cliente_id: c.id,
+          nombre: c.nombre,
+          email: c.email,
+          telefono: c.telefono,
+          delta,
+          motivo,
+        }),
+      });
+      await cargarClientes({ silencioso: true });
+      const nuevaClave = (r.cliente && r.cliente.id) || clienteAbierto;
+      await abrirClienteDetalle(nuevaClave);
+      toast(`⭐ Saldo actualizado: ${r.puntos} puntos`);
+    } catch (err) {
+      toast(`⚠️ ${err.message}`);
+      cargando(btn, false);
+    }
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && clienteAbierto) cerrarClienteDetalle();
+});
+
 // ===== Tabs de gestión =====
 // Precios, Envío y Mercado Pago se alimentan de los mismos dos endpoints
 // (admin-precios + admin-config), así que comparten `cargarPrecios`, que llena
@@ -4292,6 +4935,7 @@ const TABS = {
   "tab-resenas": { vista: "vista-resenas", cargar: cargarResenas, cargado: false },
   "tab-avisos": { vista: "vista-avisos", cargar: cargarAvisos, cargado: false },
   "tab-presupuestos": { vista: "vista-presupuestos", cargar: cargarPresupuestos, cargado: false },
+  "tab-clientes": { vista: "vista-clientes", cargar: cargarClientes, cargado: false },
 };
 
 // Marca (o desmarca) todas las pestañas de un grupo de una vez
@@ -4328,10 +4972,11 @@ function abrirPanel() {
   cargarPedidos();
   cargarStockInicio();
   if (pushSoportado() || esIOS) renderPush().then(() => renderInicio()).catch(() => {});
-  // Cuántas reseñas nuevas hay, para mostrarlo en la pestaña sin abrirla
+  // Cuántas reseñas nuevas y seguimientos de CRM hay, para mostrarlos en Inicio y badges
   api("/api/admin-resenas")
     .then((d) => { resenasCache = Array.isArray(d.resenas) ? d.resenas : []; marcarResenasNuevas(); })
     .catch(() => {});
+  cargarClientes({ silencioso: true });
   // reiniciar el estado "cargado" de las tabs y abrir donde se estaba (o Inicio)
   Object.values(TABS).forEach((t) => (t.cargado = false));
   irA(location.hash.slice(1) || "inicio", { historial: false });

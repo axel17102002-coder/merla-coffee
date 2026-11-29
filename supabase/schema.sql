@@ -59,10 +59,46 @@ alter table cupones add constraint cupones_tipo_check
 
 create table if not exists clientes (
   id uuid primary key default gen_random_uuid(),
-  email text not null unique,
+  email text unique,
   puntos integer not null default 0 check (puntos >= 0),
+  -- Campos de CRM (migracion-crm.sql): minoristas, mayoristas y seguimiento
+  nombre text,
+  empresa text,
+  telefono text,
+  instagram text,
+  ciudad text,
+  provincia text,
+  tipo text not null default 'minorista' check (tipo in ('minorista', 'mayorista', 'cafeteria', 'evento')),
+  etapa text not null default 'cliente' check (etapa in ('prospecto', 'contactado', 'muestra', 'presupuestado', 'cliente', 'inactivo')),
+  etiquetas text[] not null default '{}',
+  notas text,
+  proximo_contacto date,
+  creado timestamptz not null default now(),
+  actualizado timestamptz not null default now()
+);
+alter table clientes alter column email drop not null;
+alter table clientes add column if not exists nombre text;
+alter table clientes add column if not exists empresa text;
+alter table clientes add column if not exists telefono text;
+alter table clientes add column if not exists instagram text;
+alter table clientes add column if not exists ciudad text;
+alter table clientes add column if not exists provincia text;
+alter table clientes add column if not exists tipo text not null default 'minorista';
+alter table clientes add column if not exists etapa text not null default 'cliente';
+alter table clientes add column if not exists etiquetas text[] not null default '{}';
+alter table clientes add column if not exists notas text;
+alter table clientes add column if not exists proximo_contacto date;
+alter table clientes add column if not exists actualizado timestamptz not null default now();
+
+create table if not exists cliente_interacciones (
+  id uuid primary key default gen_random_uuid(),
+  cliente_id uuid not null references clientes(id) on delete cascade,
+  tipo text not null default 'nota' check (tipo in ('nota', 'whatsapp', 'llamada', 'mail', 'muestra')),
+  texto text not null check (char_length(texto) between 1 and 1000),
   creado timestamptz not null default now()
 );
+create index if not exists cliente_interacciones_cliente_idx on cliente_interacciones (cliente_id, creado desc);
+alter table cliente_interacciones enable row level security;
 
 create table if not exists pedidos (
   id uuid primary key default gen_random_uuid(),
