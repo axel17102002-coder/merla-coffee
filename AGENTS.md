@@ -76,6 +76,17 @@ una regla de precio/punto, va acá y aplica en ambos lados a la vez.
 - **Front sin framework**: vanilla JS con un helper `$ = (s) => document.querySelector(s)`,
   render por `innerHTML` con plantillas, y **siempre `escapar()` los datos del
   usuario** antes de meterlos en HTML.
+- **Avisos y confirmaciones del panel**: `avisar(texto, { tipo, accion })` muestra
+  un aviso flotante (con `accion: { texto: "Deshacer", fn }` para revertir) y
+  `await confirmar("¿Pregunta?\n\nExplicación")` abre el diálogo propio (rojo si
+  el verbo es Eliminar/Borrar/Rechazar…). **No uses `confirm()` ni `alert()`
+  nativos.** `mensaje()` de los ids de `MENSAJES_FLOTANTES` manda los ✅/⚠️ como
+  aviso; mientras carga una lista va `esqueletoSiVacio()` y, vacía, `estadoVacio()`.
+- **Colores del panel**: todos son tokens de `:root` en `admin.css`, con versión
+  oscura (sistema o `html[data-tema]`, botón "Tema" del menú). No metas hex
+  sueltos: `--papel` (tarjeta), `--blanco` (campo), `--suave`, `--linea`,
+  `--borde`, `--ok-*`, `--aviso-*`, `--error-*`, `--info-*`. `--verde` es
+  relleno (lleva texto blanco encima); para verde como texto usá `--acento`.
 - **Productos nacen ocultos** (`activo = false`); se publican desde el panel.
   Dos tipos: `cafe` (precio por fórmula desde el costo del kilo) y `simple`
   (tazas, café en bolsa 1/4; precio a mano, stock en unidades directas).
@@ -98,8 +109,8 @@ una regla de precio/punto, va acá y aplica en ambos lados a la vez.
   webhook, cron, cancelación), corrélos y sumá el caso nuevo.
 - **No hay tests de UI.** Para verificar cambios de UI, conducí el navegador
   headless (Playwright/chromium) contra `wrangler dev`: login con el token,
-  navegá la sección y chequeá `console --errors`. Los `confirm()` nativos hay que
-  aceptarlos desde el driver (`page.on("dialog", d => d.accept())`).
+  navegá la sección y chequeá `console --errors`. Las confirmaciones son un
+  `<dialog class="confirmar">` propio: se aceptan tocando su botón (no `page.on("dialog")`).
 - **Chequeo de sintaxis rápido**: `node --check <archivo>`.
 - **Deploy**: cada push a `main` publica solo en Cloudflare (`keep_vars` conserva
   los secretos). El flujo del repo es commitear directo a `main`.

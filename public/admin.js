@@ -20,10 +20,164 @@ function guardarToken(valor, recordar) {
   try { (recordar ? localStorage : sessionStorage).setItem(TOKEN_KEY, valor); } catch {}
   try { localStorage.setItem(RECORDAR_KEY, recordar ? "1" : "0"); } catch {}
 }
+// Los mensajes de cada sección (✅ hecho / ⚠️ error) salen como aviso flotante;
+// los de formularios y diálogos, y los de estado ("Buscando…"), quedan en su lugar.
+const MENSAJES_FLOTANTES = new Set(["#panel-message", "#producto-message", "#resena-message", "#cupon-message", "#pre-mensaje", "#precio-message", "#cli-mensaje"]);
 function mensaje(id, texto = "", ok = false) {
   const el = $(id);
-  el.textContent = texto;
+  const t = String(texto || "");
+  if (MENSAJES_FLOTANTES.has(id) && /^(✅|⚠️)/.test(t)) {
+    el.textContent = "";
+    el.classList.remove("ok");
+    avisar(t.replace(/^(✅|⚠️)\s*/, ""), { tipo: t.startsWith("⚠️") ? "error" : "ok" });
+    return;
+  }
+  el.textContent = t;
   el.classList.toggle("ok", ok);
+}
+
+// ===== Piezas visuales compartidas =====
+const SVG_TRAZO = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const ICONO_AVISO = {
+  ok: SVG_TRAZO('<path d="m5 12.5 4.5 4.5L19 7"/>'),
+  error: SVG_TRAZO('<path d="M12 7v6M12 16.5v.5"/>'),
+  info: SVG_TRAZO('<path d="M12 11v6M12 7.5v.5"/>'),
+};
+
+// Aviso flotante abajo: se va solo. `accion` ({ texto, fn }) agrega un botón,
+// por ejemplo "Deshacer".
+function avisar(texto, { tipo = "ok", accion = null, duracion } = {}) {
+  let caja = $("#avisos");
+  if (!caja) {
+    caja = document.createElement("div");
+    caja.id = "avisos";
+    caja.className = "avisos";
+    caja.setAttribute("role", "status");
+    caja.setAttribute("aria-live", "polite");
+    document.body.appendChild(caja);
+  }
+  const el = document.createElement("div");
+  el.className = `aviso-flot aviso-flot--${tipo}`;
+  el.innerHTML = `<span class="aviso-flot__ico">${ICONO_AVISO[tipo] || ICONO_AVISO.ok}</span>
+    <span class="aviso-flot__texto">${escapar(texto)}</span>
+    ${accion ? `<button type="button" class="aviso-flot__accion">${escapar(accion.texto)}</button>` : ""}
+    <button type="button" class="aviso-flot__cerrar" aria-label="Cerrar aviso">✕</button>`;
+  let timer = null;
+  const cerrar = () => {
+    clearTimeout(timer);
+    if (!el.isConnected || el.classList.contains("aviso-flot--sale")) return;
+    el.classList.add("aviso-flot--sale");
+    setTimeout(() => el.remove(), 200);
+  };
+  el.querySelector(".aviso-flot__cerrar").addEventListener("click", cerrar);
+  if (accion) {
+    el.querySelector(".aviso-flot__accion").addEventListener("click", () => { cerrar(); accion.fn(); });
+  }
+  caja.appendChild(el);
+  while (caja.children.length > 3) caja.firstElementChild.remove();
+  const ms = duracion || (accion ? 6500 : tipo === "error" ? 6000 : 3200);
+  const programar = () => { timer = setTimeout(cerrar, ms); };
+  el.addEventListener("mouseenter", () => clearTimeout(timer));
+  el.addEventListener("mouseleave", programar);
+  programar();
+  return cerrar;
+}
+
+// Confirmación con el diseño del panel (en vez del cartel gris del navegador).
+// Devuelve una promesa: true si se confirma. El título es la pregunta («¿…?»);
+// el resto del texto, separado por una línea en blanco, va como explicación.
+const VERBOS_PELIGRO = /^(eliminar|borrar|rechazar|restar|desconectar|cancelar|descartar)/i;
+function confirmar(texto, { titulo, boton, peligro, icono } = {}) {
+  const partes = String(texto).split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+  const iPregunta = Math.max(0, partes.findIndex((x) => x.startsWith("¿")));
+  let tituloFinal = titulo || partes[iPregunta] || "¿Confirmás?";
+  let cuerpo = partes.filter((_, i) => i !== iPregunta).join("\n\n");
+  // "¿Eliminar X? No se puede deshacer." → la pregunta de título y el resto abajo
+  const corte = !titulo && tituloFinal.match(/^(¿[^?]+\?)\s+([\s\S]+)$/);
+  if (corte) { tituloFinal = corte[1]; cuerpo = [corte[2], cuerpo].filter(Boolean).join("\n\n"); }
+  let verbo = (tituloFinal.match(/^¿\s*([\p{L}]+)/u) || [])[1] || "Confirmar";
+  if (/^dejar$/i.test(verbo)) verbo = "Desconectar";
+  verbo = verbo.replace(/(lo|la|los|las|le|les)$/i, (m) => (verbo.length > 6 ? "" : m));
+  const etiqueta = boton || verbo.charAt(0).toUpperCase() + verbo.slice(1).toLowerCase();
+  const esPeligro = peligro != null ? peligro : VERBOS_PELIGRO.test(etiqueta);
+  const ico = icono || (esPeligro ? (/^(eliminar|borrar)/i.test(etiqueta) ? "a-tacho" : "a-alerta")
+    : /^(enviar|avisar)/i.test(etiqueta) ? "a-mail"
+    : /^publicar/i.test(etiqueta) ? "a-tienda"
+    : /^(sumar|reemplazar)/i.test(etiqueta) ? "a-productos"
+    : /^confirmar/i.test(etiqueta) ? "a-billete" : "a-check");
+
+  return new Promise((resolver) => {
+    const dlg = document.createElement("dialog");
+    dlg.className = `dlg confirmar${esPeligro ? " confirmar--peligro" : ""}`;
+    dlg.innerHTML = `<form method="dialog">
+        <div class="confirmar__cuerpo">
+          <span class="confirmar__ico"><svg><use href="#${ico}"/></svg></span>
+          <h3 class="confirmar__titulo">${escapar(tituloFinal)}</h3>
+          ${cuerpo ? `<p class="confirmar__texto">${escapar(cuerpo)}</p>` : ""}
+        </div>
+        <div class="confirmar__botones">
+          <button type="submit" value="no" class="p-btn p-sec"${esPeligro ? " autofocus" : ""}>Volver</button>
+          <button type="submit" value="si" class="p-btn ${esPeligro ? "p-rojo" : "p-pri"}"${esPeligro ? "" : " autofocus"}>${escapar(etiqueta)}</button>
+        </div>
+      </form>`;
+    document.body.appendChild(dlg);
+    dlg.addEventListener("close", () => { resolver(dlg.returnValue === "si"); dlg.remove(); });
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close("no"); }); // tocar afuera = volver
+    dlg.showModal();
+  });
+}
+
+// Lugar reservado mientras carga (en vez de "Cargando…")
+function esqueleto(n = 3, variante = "") {
+  return `<div class="esq" aria-hidden="true">${`<div class="esq__fila${variante ? ` esq__fila--${variante}` : ""}"></div>`.repeat(n)}</div>`;
+}
+function esqueletoSiVacio(selector, n, variante) {
+  const el = $(selector);
+  if (el && !el.children.length) el.innerHTML = esqueleto(n, variante);
+}
+
+// Lista vacía con ícono, explicación y (si hay) un botón para empezar
+function estadoVacio({ icono = "a-check", titulo, texto = "", boton = "" }) {
+  return `<div class="vacio">
+      <span class="vacio__ico"><svg><use href="#${icono}"/></svg></span>
+      ${titulo ? `<p class="vacio__titulo">${escapar(titulo)}</p>` : ""}
+      ${texto ? `<p class="vacio__texto">${texto}</p>` : ""}
+      ${boton}
+    </div>`;
+}
+
+// Iniciales con un color propio por persona (siempre el mismo para el mismo nombre)
+function avatar(nombre, chico = false) {
+  const limpio = String(nombre || "").replace(/@.*/, "").replace(/[^\p{L}\p{N} ]/gu, " ").trim();
+  const palabras = limpio.split(/\s+/).filter(Boolean);
+  const iniciales = ((palabras[0] || "?")[0] + (palabras.length > 1 ? palabras[palabras.length - 1][0] : (palabras[0] || "")[1] || "")).toUpperCase();
+  let h = 0;
+  for (const c of limpio.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return `<span class="avatar${chico ? " avatar--sm" : ""}" style="--h:${h}" aria-hidden="true">${escapar(iniciales)}</span>`;
+}
+
+document.addEventListener("click", (e) => {
+  const enfocar = e.target.closest("[data-enfocar]");
+  if (enfocar) { const campo = $(enfocar.dataset.enfocar); if (campo) { campo.scrollIntoView({ behavior: "smooth", block: "center" }); campo.focus({ preventScroll: true }); } return; }
+  const clic = e.target.closest("[data-clic]");
+  if (clic && $(clic.dataset.clic)) $(clic.dataset.clic).click();
+});
+
+// ===== Tema: automático (el del sistema), claro u oscuro; se recuerda por dispositivo =====
+const TEMA_KEY = "merla-admin-tema";
+const TEMAS = ["auto", "claro", "oscuro"];
+const NOMBRE_TEMA = { auto: "Auto", claro: "Claro", oscuro: "Oscuro" };
+function temaActual() { const t = leerAlmacen(localStorage, TEMA_KEY); return TEMAS.includes(t) ? t : "auto"; }
+function aplicarTema(tema) {
+  const raiz = document.documentElement;
+  if (tema === "auto") delete raiz.dataset.tema; else raiz.dataset.tema = tema;
+  const oscuro = tema === "oscuro" || (tema === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = oscuro ? "#161b15" : "#2f4a36";
+  const valor = $("#nav-tema-valor");
+  if (valor) valor.textContent = NOMBRE_TEMA[tema];
+  const uso = document.querySelector("#nav-tema use");
+  if (uso) uso.setAttribute("href", oscuro ? "#a-luna" : "#a-sol");
 }
 
 async function api(url, opciones = {}) {
@@ -270,7 +424,7 @@ function filaPedido(p) {
   const demorado = etapa === "por_preparar" && Date.now() - new Date(p.creado) > 48 * 3600 * 1000;
   return `<article class="fp fp--${escapar(etapa)}${demorado ? " fp--demorado" : ""}${p.id === pedidoAbierto ? " fp--abierto" : ""}" data-abrir="${escapar(p.id)}" tabindex="0">
       <span class="fp__num">${escapar(numeroDe(p))}</span>
-      <span class="fp__quien"><strong>${escapar(nombre)}</strong><small>${escapar(resumen)}</small></span>
+      <span class="fp__quien">${avatar(nombre)}<strong>${escapar(nombre)}</strong><small>${escapar(resumen)}</small></span>
       <span class="fp__meta">
         <span class="canal canal--${escapar(p.origen)}">${escapar(CANALES[p.origen] || p.origen || "—")}</span>
         <span class="fp__entrega">${escapar(resumenEntrega(p))}</span>
@@ -309,9 +463,12 @@ function renderPedidos() {
 
   if (!lista.length) {
     const canal = filtroCanal !== "todos" ? ` de ${CANALES[filtroCanal] || filtroCanal}` : "";
+    const alDia = ["por_cobrar", "por_preparar", "en_camino"].includes(etapaPedidos);
     contenedor.innerHTML = pedidosBusqueda
-      ? `<div class="vacio">Ningún pedido${canal} coincide con “${escapar(busqueda)}”.</div>`
-      : `<div class="vacio">${canal ? `No hay pedidos${canal} en «${ETAPAS[etapaPedidos].nombre}».` : escapar(ETAPAS[etapaPedidos].vacio)}</div>`;
+      ? estadoVacio({ icono: "a-pedidos", titulo: "Sin resultados", texto: `Ningún pedido${escapar(canal)} coincide con “${escapar(busqueda)}”. Probá con el email completo o el número (#0123).` })
+      : canal
+        ? estadoVacio({ icono: "a-pedidos", titulo: "Nada por acá", texto: `No hay pedidos${escapar(canal)} en «${escapar(ETAPAS[etapaPedidos].nombre)}».` })
+        : estadoVacio({ icono: alDia ? "a-check" : "a-pedidos", titulo: alDia ? "Todo al día" : "Sin pedidos", texto: escapar(ETAPAS[etapaPedidos].vacio.replace(" 🎉", "")) });
   } else {
     contenedor.innerHTML = lista.map(filaPedido).join("");
   }
@@ -408,7 +565,7 @@ function renderDetalle() {
 }
 
 async function cargarPedidos() {
-  mensaje("#panel-message", "Cargando pedidos…");
+  if (!pedidosCache.length) esqueletoSiVacio("#pedidos", 5);
   try {
     // Los costos (para la contribución marginal) se traen en paralelo y no
     // frenan la carga si fallan: la contribución simplemente queda sin costo.
@@ -735,8 +892,8 @@ function sparkline(valores) {
   });
   const ult = puntos[puntos.length - 1].split(",");
   return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
-      <polyline points="${puntos.join(" ")}" fill="none" stroke="var(--verde-claro)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-      <circle cx="${ult[0]}" cy="${ult[1]}" r="2.6" fill="var(--verde)"/>
+      <polyline points="${puntos.join(" ")}" fill="none" stroke="var(--acento)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+      <circle cx="${ult[0]}" cy="${ult[1]}" r="2.6" fill="var(--acento)"/>
     </svg>`;
 }
 
@@ -1355,7 +1512,7 @@ async function manejarAccionPedido(e) {
     const pregunta = esEnvio
       ? "¿Enviar el mail de aviso de despacho al cliente (con el código de seguimiento si lo cargaste)?"
       : "¿Avisarle por mail al cliente que su pedido está listo para retirar?";
-    if (!confirm(pregunta)) return;
+    if (!await confirmar(pregunta)) return;
     cargando(boton, true);
     try {
       const r = await api("/api/admin-mail", { method: "POST", body: JSON.stringify({ pedido_id: id, tipo: "despacho" }) });
@@ -1374,11 +1531,11 @@ async function manejarAccionPedido(e) {
     const pregunta = pedido && pedido.estado === "aprobado"
       ? "Este pedido está cobrado. Eliminarlo lo saca de las ventas, pero NO devuelve el stock ni los puntos.\n\nPara revertirlo, usá «Cancelar».\n\n¿Eliminarlo igual?"
       : "¿Eliminar este pedido definitivamente? No se puede deshacer.";
-    if (!confirm(pregunta)) return;
+    if (!await confirmar(pregunta)) return;
   }
-  if (action === "rechazar" && !confirm("¿Rechazar este pedido pendiente?")) return;
-  if (action === "aprobar" && !confirm("¿Confirmar el cobro? Esto descuenta stock y actualiza puntos.")) return;
-  if (action === "mail" && !confirm("¿Enviar el mail de confirmación al cliente?")) return;
+  if (action === "rechazar" && !await confirmar("¿Rechazar este pedido pendiente?")) return;
+  if (action === "aprobar" && !await confirmar("¿Confirmar el cobro? Esto descuenta stock y actualiza puntos.")) return;
+  if (action === "mail" && !await confirmar("¿Enviar el mail de confirmación al cliente?")) return;
   cargando(boton, true);
   try {
     if (action === "eliminar") {
@@ -1848,7 +2005,7 @@ $("#pedido-manual").addEventListener("submit", async (e) => {
 
   const cobrado = $("#pm-cobrado").checked;
   const aviso = cobrado ? "Se marca como cobrado y se descuenta el stock." : "Queda pendiente hasta que lo marques como cobrado.";
-  if (!confirm(`¿Cargar este pedido por ${formato.format(total)}?\n\n${aviso}`)) return;
+  if (!await confirmar(`¿Cargar este pedido por ${formato.format(total)}?\n\n${aviso}`)) return;
 
   const boton = $("#pm-guardar");
   cargando(boton, true);
@@ -1937,6 +2094,13 @@ $("#nav").addEventListener("click", (e) => {
     return;
   }
   if (e.target.closest("#nav-salir")) return cerrarSesion("");
+  if (e.target.closest("#nav-tema")) {
+    const siguiente = TEMAS[(TEMAS.indexOf(temaActual()) + 1) % TEMAS.length];
+    try { localStorage.setItem(TEMA_KEY, siguiente); } catch {}
+    aplicarTema(siguiente);
+    avisar(siguiente === "auto" ? "Tema automático: sigue al del dispositivo" : `Tema ${NOMBRE_TEMA[siguiente].toLowerCase()}`, { tipo: "info", duracion: 1800 });
+    return;
+  }
   const b = e.target.closest("[data-ir]");
   if (b) irA(b.dataset.ir);
 });
@@ -2055,7 +2219,7 @@ function renderInicio() {
           <span class="tarea__texto"><strong>${escapar(t.texto)}</strong><small>${escapar(t.nota)}</small></span>
           <svg class="tarea__flecha"><use href="#a-flecha"/></svg>
         </button>`).join("")
-    : `<p class="inicio__vacio">✨ Todo al día: no hay nada pendiente.</p>`;
+    : estadoVacio({ icono: "a-check", titulo: "Todo al día", texto: "No hay nada pendiente. Buen momento para un café ☕" });
 
   const ultimos = pedidosCache.slice(0, 6);
   $("#inicio-ultimos").innerHTML = ultimos.length
@@ -2063,12 +2227,12 @@ function renderInicio() {
         const nombre = (p.envio && p.envio.nombre) || p.cliente_email || "Sin datos";
         const cuando = new Date(p.creado).toLocaleString("es-AR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
         return `<button class="ultimo" data-pedido="${escapar(p.id)}">
-            <span class="ultimo__num">${escapar(numeroDe(p))}</span>
-            <span class="ultimo__quien"><strong>${escapar(nombre)}</strong><small>${escapar(CANALES[p.origen] || p.origen || "")} · ${escapar(cuando)}</small></span>
+            ${avatar(nombre, true)}
+            <span class="ultimo__quien"><strong>${escapar(nombre)}</strong><small>${escapar(numeroDe(p))} · ${escapar(CANALES[p.origen] || p.origen || "")} · ${escapar(cuando)}</small></span>
             <span class="ultimo__der"><strong>${formato.format(p.total || 0)}</strong><span class="estado estado--${escapar(p.estado)}">${escapar(p.estado)}</span></span>
           </button>`;
       }).join("")
-    : `<p class="inicio__vacio">Todavía no hay pedidos.</p>`;
+    : estadoVacio({ icono: "a-pedidos", titulo: "Todavía no hay pedidos", texto: "Cuando entre la primera venta, aparece acá." });
 }
 // ===== Productos y stock (unificados) =====
 // Una sola lista: cada producto muestra su estado y su stock, con la carga
@@ -2076,25 +2240,75 @@ function renderInicio() {
 let gramosPorUnidad = 12;
 
 // Fila de un producto (café o simple) para la lista de Productos y Stock
-function filaProductoStock(p) {
+// Nivel de stock para la barra y la etiqueta (mismo umbral que "Stock bajo" de Inicio)
+function nivelStock(stock) {
+  const n = Number(stock) || 0;
+  if (n <= 0) return { clase: "bajo", texto: "Agotado" };
+  if (n <= STOCK_BAJO) return { clase: "bajo", texto: "Stock bajo" };
+  if (n <= STOCK_BAJO * 3) return { clase: "medio", texto: "Reponer pronto" };
+  return { clase: "ok", texto: "Bien de stock" };
+}
+function pintarStock(fila, stock) {
+  const tope = Number(fila.dataset.stockTope) || 1;
+  const nivel = nivelStock(stock);
+  const barra = fila.querySelector("[data-stock-barra]");
+  if (barra) {
+    barra.className = `prod__barra prod__barra--${nivel.clase}`;
+    barra.firstElementChild.style.width = `${Math.min(100, Math.max(0, (Number(stock) || 0) / tope * 100))}%`;
+  }
+  const etiqueta = fila.querySelector("[data-stock-nivel]");
+  if (etiqueta) { etiqueta.className = `prod__nivel prod__nivel--${nivel.clase}`; etiqueta.textContent = nivel.texto; }
+}
+
+// Tarjeta de producto: foto, publicado (interruptor), stock en barra y la carga
+// de stock (por gramos de café o en unidades). Se llama con (p, i, lista): la
+// barra se mide contra el que más stock tiene del mismo bloque.
+function filaProductoStock(p, _i, lista = []) {
   const esSimple = p.tipo === "simple";
-  return `<article class="fila${p.activo ? "" : " fila--inactivo"}" data-producto="${escapar(p.id)}" data-fila-tipo="${esSimple ? "simple" : "cafe"}">
-      <div class="fila__info">
-        <strong>${escapar(p.nombre)}</strong>
-        <span class="fila__dato">${p.activo ? "Publicado" : "Oculto"} · <b data-stock-de="${escapar(p.id)}">${p.stock}</b> ${esSimple ? "unidades" : "bags"}${p.origen ? " · " + escapar(p.origen) : ""}${p.descontinuado ? " · 🔥 sin reposición" : ""}${p.imagen ? "" : " · ⚠️ sin foto"}</span>
+  const unidad = esSimple ? "unidades" : "bags";
+  const tope = Math.max(STOCK_BAJO * 4, ...lista.map((x) => Number(x.stock) || 0));
+  const nivel = nivelStock(p.stock);
+  const ancho = Math.min(100, (Number(p.stock) || 0) / tope * 100);
+  const chips = [
+    p.origen ? `<span class="prod__chip">${escapar(p.origen)}</span>` : "",
+    p.descontinuado ? `<span class="prod__chip prod__chip--alerta">Sin reposición</span>` : "",
+    p.imagen ? "" : `<span class="prod__chip prod__chip--alerta">Sin foto</span>`,
+  ].join("");
+  return `<article class="fila prod${p.activo ? "" : " fila--inactivo"}" data-producto="${escapar(p.id)}" data-fila-tipo="${esSimple ? "simple" : "cafe"}" data-stock-tope="${tope}">
+      <div class="prod__cabeza">
+        ${p.imagen ? `<img class="prod__foto" src="${escapar(p.imagen)}" alt="" loading="lazy">` : `<span class="prod__foto prod__foto--vacia">${escapar((p.nombre || "?")[0])}</span>`}
+        <div class="fila__info prod__info">
+          <strong>${escapar(p.nombre)}</strong>
+          ${chips ? `<div class="prod__chips">${chips}</div>` : ""}
+        </div>
+        <button type="button" class="switch" role="switch" aria-checked="${Boolean(p.activo)}" data-producto-toggle="${escapar(p.id)}" data-activo="${Boolean(p.activo)}" title="${p.activo ? "Se ve en la tienda: tocá para ocultarlo" : "Oculto: tocá para publicarlo en la tienda"}">
+          <span class="switch__pista"></span><span>${p.activo ? "Publicado" : "Oculto"}</span>
+        </button>
+      </div>
+      <div class="prod__stock">
+        <div class="prod__stock-linea">
+          <span class="prod__stock-num"><b data-stock-de="${escapar(p.id)}">${escapar(p.stock)}</b><small>${unidad}</small></span>
+          <span class="prod__nivel prod__nivel--${nivel.clase}" data-stock-nivel>${nivel.texto}</span>
+        </div>
+        <div class="prod__barra prod__barra--${nivel.clase}" data-stock-barra><i style="width:${ancho}%"></i></div>
       </div>
       <div class="fila__form">
-        ${esSimple
-          ? `<input type="number" min="0" step="1" inputmode="numeric" placeholder="Unidades" data-unidades aria-label="Unidades para ${escapar(p.nombre)}">`
-          : `<input type="number" min="0" step="1" inputmode="numeric" placeholder="Gramos de café" data-gramos aria-label="Gramos de café para ${escapar(p.nombre)}">
-        <span class="fila__preview" data-preview>= 0 bags</span>`}
-        <button data-stock-action="sumar" disabled>Sumar</button>
-        <button class="sec" data-stock-action="restar" disabled>Restar</button>
-        <button class="sec" data-stock-action="fijar" disabled>Fijar</button>
-        <button class="sec" data-desc-toggle="${escapar(p.id)}" data-desc="${Boolean(p.descontinuado)}" title="Producto sin reposición: la tienda muestra 'Últimas N unidades' en vez del stock normal">${p.descontinuado ? "Reponer" : "Sin reposición"}</button>
-        <button class="sec" data-producto-editar="${escapar(p.id)}">Editar</button>
-        <button class="${p.activo ? "sec" : ""}" data-producto-toggle="${escapar(p.id)}" data-activo="${p.activo}">${p.activo ? "Ocultar" : "Publicar"}</button>
-        <button class="px-borrar" data-producto-eliminar="${escapar(p.id)}" title="Eliminar producto" aria-label="Eliminar ${escapar(p.nombre)}">🗑</button>
+        <label class="prod__carga">
+          ${esSimple
+            ? `<input type="number" min="0" step="1" inputmode="numeric" placeholder="Unidades" data-unidades aria-label="Unidades para ${escapar(p.nombre)}">`
+            : `<input type="number" min="0" step="1" inputmode="numeric" placeholder="Gramos de café" data-gramos aria-label="Gramos de café para ${escapar(p.nombre)}">
+          <span class="fila__preview" data-preview>= 0 bags</span>`}
+        </label>
+        <div class="segmento" role="group" aria-label="Cambiar el stock">
+          <button type="button" data-stock-action="sumar" disabled><svg class="ico"><use href="#a-mas-uno"/></svg>Sumar</button>
+          <button type="button" data-stock-action="restar" disabled><svg class="ico"><use href="#a-menos"/></svg>Restar</button>
+          <button type="button" data-stock-action="fijar" disabled title="Reemplaza el stock por este número">Fijar</button>
+        </div>
+        <div class="prod__mas">
+          <button type="button" data-producto-editar="${escapar(p.id)}"><svg class="ico"><use href="#a-editar"/></svg>Editar</button>
+          <button type="button" data-desc-toggle="${escapar(p.id)}" data-desc="${Boolean(p.descontinuado)}" title="Producto sin reposición: la tienda muestra 'Últimas N unidades' en vez del stock normal"><svg class="ico"><use href="#${p.descontinuado ? "a-recargar" : "a-ban"}"/></svg>${p.descontinuado ? "Reponer" : "Sin reposición"}</button>
+          <button type="button" class="prod__borrar" data-producto-eliminar="${escapar(p.id)}" title="Eliminar producto" aria-label="Eliminar ${escapar(p.nombre)}"><svg class="ico"><use href="#a-tacho"/></svg></button>
+        </div>
       </div>
     </article>`;
 }
@@ -2147,7 +2361,9 @@ function formularioDatosProducto(p) {
 }
 
 function listaOVacio(productos, vacioTexto) {
-  return productos.length ? productos.map(filaProductoStock).join("") : `<div class="vacio">${vacioTexto}</div>`;
+  return productos.length
+    ? productos.map(filaProductoStock).join("")
+    : estadoVacio({ icono: "a-productos", texto: escapar(vacioTexto) });
 }
 
 // Se agrupan en tres bloques: drip bags (café), café en bolsa 1/4 y tazas/otros
@@ -2167,7 +2383,9 @@ function renderProductos(productos) {
 }
 
 async function cargarProductos() {
-  mensaje("#producto-message", "Cargando productos…");
+  esqueletoSiVacio("#productos-lista-cafe", 3, "alta");
+  esqueletoSiVacio("#productos-lista-cafe14", 1, "alta");
+  esqueletoSiVacio("#productos-lista-merch", 2, "alta");
   try {
     // La vista previa del costo y los gramos por bag salen de la config
     if (!cfgPrecios) {
@@ -2304,20 +2522,30 @@ $("#productos-columnas").addEventListener("click", async (e) => {
     return;
   }
 
-  // Publicar / ocultar
+  // Publicar / ocultar (interruptor). En vez de preguntar antes, se puede deshacer.
   const toggle = e.target.closest("[data-producto-toggle]");
   if (toggle) {
+    const id = toggle.dataset.productoToggle;
     const publicar = toggle.dataset.activo !== "true";
-    if (publicar && !confirm("¿Publicar este producto? Va a aparecer en la tienda.")) return;
+    const nombre = (productosPorId.get(id) || {}).nombre || "El producto";
+    const cambiar = (activo) => api("/api/admin-productos", { method: "PATCH", body: JSON.stringify({ id, activo }) });
     toggle.disabled = true;
+    toggle.setAttribute("aria-checked", String(publicar)); // se mueve ya; si falla, vuelve
     try {
-      await api("/api/admin-productos", {
-        method: "PATCH",
-        body: JSON.stringify({ id: toggle.dataset.productoToggle, activo: publicar }),
+      await cambiar(publicar);
+      await cargarProductos();
+      avisar(publicar ? `${nombre} ya se ve en la tienda` : `${nombre} quedó oculto`, {
+        accion: {
+          texto: "Deshacer",
+          fn: async () => {
+            try { await cambiar(!publicar); await cargarProductos(); avisar("Listo, quedó como estaba", { tipo: "info" }); }
+            catch (err) { avisar(err.message, { tipo: "error" }); }
+          },
+        },
       });
-      cargarProductos();
     } catch (err) {
-      mensaje("#producto-message", `⚠️ ${err.message}`);
+      toggle.setAttribute("aria-checked", String(!publicar));
+      avisar(err.message, { tipo: "error" });
       toggle.disabled = false;
     }
     return;
@@ -2347,7 +2575,7 @@ $("#productos-columnas").addEventListener("click", async (e) => {
   if (borrar) {
     const fila = borrar.closest(".fila");
     const nombre = fila.querySelector("strong").textContent;
-    if (!confirm(`¿Eliminar "${nombre}" definitivamente? No se puede deshacer.`)) return;
+    if (!await confirmar(`¿Eliminar "${nombre}" definitivamente? No se puede deshacer.`)) return;
     borrar.disabled = true;
     try {
       await api(`/api/admin-productos?id=${encodeURIComponent(borrar.dataset.productoEliminar)}`, { method: "DELETE" });
@@ -2384,12 +2612,13 @@ $("#productos-columnas").addEventListener("click", async (e) => {
       : accion === "restar" ? `¿Restar ${unidades} bags (${gramos} g) del stock de ${nombre}?`
       : `¿Reemplazar el stock de ${nombre} por ${unidades} bags (${gramos} g)?`;
   }
-  if (!confirm(pregunta)) return;
+  if (!await confirmar(pregunta)) return;
 
   fila.querySelectorAll("button").forEach((b) => (b.disabled = true));
   try {
     const r = await api("/api/admin-stock", { method: "POST", body: JSON.stringify(cuerpo) });
     fila.querySelector("[data-stock-de]").textContent = r.stock;
+    pintarStock(fila, r.stock);
     if (esSimple) {
       fila.querySelector("[data-unidades]").value = "";
     } else {
@@ -2430,18 +2659,11 @@ function cfgLocal() {
   return { ...cfgPrecios, fijoUnidad: suma("cant_unidad"), fijoPack: suma("cant_pack") };
 }
 
-// Toast: confirma sin interrumpir (guardados, recálculos)
-let toastTimer = null;
+// Toast: confirma sin interrumpir (guardados, recálculos). Ahora es el aviso
+// flotante general; "✅"/"⚠️" al principio eligen el tipo.
 function toast(texto) {
-  const el = $("#px-toast");
-  el.textContent = texto;
-  el.hidden = false;
-  requestAnimationFrame(() => el.classList.add("px-toast--visible"));
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    el.classList.remove("px-toast--visible");
-    toastTimer = setTimeout(() => { el.hidden = true; }, 250);
-  }, 2800);
+  const t = String(texto || "");
+  avisar(t.replace(/^(✅|⚠️)\s*/, ""), { tipo: t.startsWith("⚠️") ? "error" : "ok" });
 }
 
 // Indicador chico de estado (Guardando… / ✓ Guardado) al lado del campo
@@ -2956,7 +3178,8 @@ $("#precios").addEventListener("input", (e) => {
 });
 
 async function cargarPrecios() {
-  mensaje("#precio-message", "Cargando…");
+  esqueletoSiVacio("#precios", 4, "baja");
+  esqueletoSiVacio("#insumos", 3, "baja");
   try {
     const [dataPrecios, dataConfig] = await Promise.all([
       api("/api/admin-precios"),
@@ -3277,7 +3500,7 @@ $("#insumos").addEventListener("click", async (e) => {
   if (!boton) return;
   const fila = boton.closest("[data-insumo]");
   const nombre = fila.querySelector(".px-tabla__nombre").textContent;
-  if (!confirm(`¿Borrar "${nombre}"? El costo de todos los productos baja en consecuencia.`)) return;
+  if (!await confirmar(`¿Borrar "${nombre}"? El costo de todos los productos baja en consecuencia.`)) return;
   boton.disabled = true;
   try {
     const margenes = margenesActuales();
@@ -3430,12 +3653,13 @@ $("#cupon-tipo").addEventListener("change", actualizarCampoValorCupon);
 function renderCupones(cupones) {
   const contenedor = $("#cupones");
   if (!cupones || !cupones.length) {
-    contenedor.innerHTML = `<div class="vacio">No hay cupones creados.</div>`;
+    contenedor.innerHTML = estadoVacio({ icono: "a-cupones", titulo: "Todavía no hay cupones", texto: "Creá el primero con el formulario de arriba: un código, el tipo de descuento y listo. Cada cliente lo puede usar una vez.", boton: `<button type="button" class="p-btn p-sec" data-enfocar="#cupon-codigo"><svg class="ico"><use href="#a-mas-uno"/></svg>Crear cupón</button>` });
     return;
   }
-  contenedor.innerHTML = cupones.map((c) => `<article class="fila${c.activo ? "" : " fila--inactivo"}">
+  contenedor.innerHTML = cupones.map((c) => `<article class="fila ticket${c.activo ? "" : " fila--inactivo"}">
+      <span class="ticket__valor">${escapar(valorCupon(c))}</span>
       <div class="fila__info">
-        <strong>${escapar(c.codigo)} <span class="cupon__badge">${escapar(valorCupon(c))}</span></strong>
+        <strong class="ticket__codigo">${escapar(c.codigo)}</strong>
         <span class="fila__dato">${c.minimo ? `Mínimo ${formato.format(c.minimo)}` : "Sin mínimo"}${c.descripcion ? " · " + escapar(c.descripcion) : ""}</span>
       </div>
       <div class="fila__form">
@@ -3445,7 +3669,7 @@ function renderCupones(cupones) {
 }
 
 async function cargarCupones() {
-  mensaje("#cupon-message", "Cargando cupones…");
+  esqueletoSiVacio("#cupones", 3, "baja");
   try {
     const { cupones } = await api("/api/admin-cupones");
     renderCupones(cupones);
@@ -3499,15 +3723,16 @@ let resenaEditando = null; // id de la reseña que se está editando
 function renderResenasAdmin() {
   const contenedor = $("#resenas");
   if (!resenasCache.length) {
-    contenedor.innerHTML = `<div class="vacio">Todavía no cargaste reseñas. Cuando un cliente te mande una opinión, copiala acá.</div>`;
+    contenedor.innerHTML = estadoVacio({ icono: "a-resenas", titulo: "Todavía no hay reseñas", texto: "Llegan solas unos días después de cada compra. También podés cargar una opinión real que te hayan mandado." });
     return;
   }
   // Las nuevas (que dejaron clientes desde el link del mail) piden una
   // decisión: Publicar o Descartar. Las de clientes no se editan.
   contenedor.innerHTML = resenasCache.map((r) => {
     const estado = r.pendiente ? "Nueva, sin revisar" : r.activo ? "Publicada" : "Oculta";
-    return `<article class="fila${r.pendiente ? " fila--nueva" : r.activo ? "" : " fila--inactivo"}">
-      <div class="fila__info" style="flex: 1 1 320px">
+    return `<article class="fila resena${r.pendiente ? " fila--nueva" : r.activo ? "" : " fila--inactivo"}">
+      ${avatar(r.nombre)}
+      <div class="fila__info">
         <strong>${escapar(r.nombre)} <span class="resena-fila__estrellas">${"★".repeat(r.estrellas || 5)}</span>
           ${r.pendiente ? `<span class="resena-fila__chip resena-fila__chip--nueva">Nueva</span>` : ""}
           ${r.verificada ? `<span class="resena-fila__chip">Compra verificada</span>` : ""}</strong>
@@ -3537,7 +3762,7 @@ function marcarResenasNuevas() {
 }
 
 async function cargarResenas() {
-  mensaje("#resena-message", "Cargando reseñas…");
+  esqueletoSiVacio("#resenas", 3);
   try {
     const datos = await api("/api/admin-resenas");
     resenasCache = Array.isArray(datos.resenas) ? datos.resenas : [];
@@ -3600,7 +3825,7 @@ $("#resenas").addEventListener("click", async (e) => {
   const boton = e.target.closest("[data-resena-toggle], [data-resena-borrar]");
   if (!boton) return;
   const borrar = boton.dataset.resenaBorrar;
-  if (borrar && !confirm("¿Borrar esta reseña? No se puede deshacer (si solo querés sacarla de la tienda, usá Ocultar).")) return;
+  if (borrar && !await confirmar("¿Borrar esta reseña? No se puede deshacer (si solo querés sacarla de la tienda, usá Ocultar).")) return;
   boton.disabled = true;
   try {
     if (borrar) {
@@ -3956,8 +4181,9 @@ async function accionTelegram(accion, boton) {
 
 $("#tg-conectar").addEventListener("click", (e) => accionTelegram("conectar", e.currentTarget));
 $("#tg-probar").addEventListener("click", (e) => accionTelegram("probar", e.currentTarget));
-$("#tg-desconectar").addEventListener("click", (e) => {
-  if (confirm("¿Dejar de recibir los avisos por Telegram?")) accionTelegram("desconectar", e.currentTarget);
+$("#tg-desconectar").addEventListener("click", async (e) => {
+  const boton = e.currentTarget;
+  if (await confirmar("¿Dejar de recibir los avisos por Telegram?")) accionTelegram("desconectar", boton);
 });
 
 // ===== Presupuestos =====
@@ -3985,7 +4211,7 @@ function waPresu(p) {
 }
 
 async function cargarPresupuestos() {
-  mensaje("#pre-mensaje", "Cargando presupuestos…", true);
+  esqueletoSiVacio("#pre-lista", 3);
   try {
     const d = await api("/api/admin-presupuestos");
     presupuestosCache = Array.isArray(d.presupuestos) ? d.presupuestos : [];
@@ -3999,7 +4225,7 @@ async function cargarPresupuestos() {
 function renderPresupuestos() {
   const lista = $("#pre-lista");
   if (!presupuestosCache.length) {
-    lista.innerHTML = `<div class="vacio">Todavía no armaste presupuestos. Tocá «Nuevo presupuesto».</div>`;
+    lista.innerHTML = estadoVacio({ icono: "a-presupuesto", titulo: "Todavía no armaste presupuestos", texto: "Para cafeterías y mayoristas: el cliente lo abre con un link, lo guarda en PDF y lo acepta con un botón.", boton: `<button type="button" class="p-btn p-pri" data-clic="#pre-nuevo"><svg class="ico"><use href="#a-mas-uno"/></svg>Nuevo presupuesto</button>` });
     return;
   }
   lista.innerHTML = presupuestosCache.map((p) => {
@@ -4071,7 +4297,7 @@ $("#pre-lista").addEventListener("click", async (e) => {
     });
     toast("Revisá el pedido y tocá «Cargar pedido». Las líneas libres (como el armado) no entran: no son productos con stock.");
   } else if (accion === "eliminar") {
-    if (!confirm(`¿Eliminar el presupuesto ${numeroPresu(p.numero)}? El link deja de funcionar.`)) return;
+    if (!await confirmar(`¿Eliminar el presupuesto ${numeroPresu(p.numero)}? El link deja de funcionar.`)) return;
     cargando(boton, true);
     try {
       await api(`/api/admin-presupuestos?id=${encodeURIComponent(id)}`, { method: "DELETE" });
@@ -4383,7 +4609,7 @@ function linkWaCliente(c, texto) {
 }
 
 async function cargarClientes({ silencioso = false } = {}) {
-  if (!silencioso) mensaje("#cli-mensaje", "Cargando clientes…", true);
+  if (!silencioso && !clientesCache.length) esqueletoSiVacio("#cli-lista", 5);
   try {
     const d = await api("/api/admin-clientes");
     clientesCache = Array.isArray(d.clientes) ? d.clientes : [];
@@ -4443,6 +4669,7 @@ function filaCliente(c) {
 
   return `<article class="cli-fila${c.segmentos.seguimiento ? " cli-fila--alerta" : ""}${c.clave === clienteAbierto ? " cli-fila--abierto" : ""}" data-cli-abrir="${escapar(c.clave)}" tabindex="0">
       <div class="cli-fila__nombre">
+        ${avatar(titulo)}
         <strong>${escapar(titulo)}</strong>
         <small>${escapar(sub || "Sin datos de contacto")}</small>
       </div>
@@ -4470,7 +4697,9 @@ function renderClientes() {
 
   const lista = clientesFiltrados();
   if (!lista.length) {
-    cont.innerHTML = `<div class="vacio">${busquedaClientes ? `Ningún contacto coincide con “${escapar(busquedaClientes)}”.` : "No hay clientes en este segmento."}</div>`;
+    cont.innerHTML = busquedaClientes
+      ? estadoVacio({ icono: "a-clientes", titulo: "Sin resultados", texto: `Ningún contacto coincide con “${escapar(busquedaClientes)}”.` })
+      : estadoVacio({ icono: "a-clientes", titulo: "Nadie en este segmento", texto: "Cuando algún contacto cumpla la condición, aparece acá." });
   } else {
     cont.innerHTML = lista.map(filaCliente).join("");
   }
@@ -4768,7 +4997,7 @@ $("#cli-lista").addEventListener("keydown", (e) => {
   const fila = e.target.closest("[data-cli-abrir]");
   if (fila) { e.preventDefault(); abrirClienteDetalle(fila.dataset.cliAbrir); }
 });
-$("#cli-detalle").addEventListener("click", (e) => {
+$("#cli-detalle").addEventListener("click", async (e) => {
   if (e.target.closest("[data-cerrar-cli-detalle]")) return cerrarClienteDetalle();
   const verPed = e.target.closest("[data-cli-ver-pedido]");
   if (verPed) {
@@ -4779,7 +5008,7 @@ $("#cli-detalle").addEventListener("click", (e) => {
   }
   const borrarInter = e.target.closest("[data-cli-borrar-inter]");
   if (borrarInter) {
-    if (!confirm("¿Borrar esta nota del historial?")) return;
+    if (!await confirmar("¿Borrar esta nota del historial?")) return;
     api(`/api/admin-clientes?interaccion_id=${encodeURIComponent(borrarInter.dataset.cliBorrarInter)}`, { method: "DELETE" })
       .then(() => abrirClienteDetalle(clienteAbierto))
       .catch((err) => toast(`⚠️ ${err.message}`));
@@ -4811,7 +5040,7 @@ $("#cli-detalle").addEventListener("click", (e) => {
       origen: c.tipo === "minorista" ? "directa" : "mayorista",
     });
   } else if (a === "eliminar") {
-    if (!confirm(`¿Eliminar a «${c.nombre}» del CRM?`)) return;
+    if (!await confirmar(`¿Eliminar a «${c.nombre}» del CRM?`)) return;
     api(`/api/admin-clientes?id=${encodeURIComponent(c.id)}`, { method: "DELETE" })
       .then(() => { cerrarClienteDetalle(); cargarClientes({ silencioso: true }); toast("Contacto eliminado"); })
       .catch((err) => toast(`⚠️ ${err.message}`));
@@ -4906,7 +5135,7 @@ $("#cli-detalle").addEventListener("submit", async (e) => {
     const delta = Number($("#cli-pts-delta").value);
     const motivo = $("#cli-pts-motivo").value.trim();
     if (!delta) return;
-    if (!confirm(`¿${delta > 0 ? "Sumar" : "Restar"} ${Math.abs(delta)} puntos Club Merla a ${c.nombre}?`)) return;
+    if (!await confirmar(`¿${delta > 0 ? "Sumar" : "Restar"} ${Math.abs(delta)} puntos Club Merla a ${c.nombre}?`)) return;
     const btn = $("#cli-pts-btn");
     cargando(btn, true);
     try {
@@ -5044,5 +5273,7 @@ $("#login-form").addEventListener("submit", async (e) => {
 });
 
 $("#logout").addEventListener("click", () => cerrarSesion());
+aplicarTema(temaActual());
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => aplicarTema(temaActual()));
 if (token()) abrirPanel();
 else $("#token").focus();
