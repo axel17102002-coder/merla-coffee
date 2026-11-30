@@ -59,3 +59,16 @@ test("el panel trae el perfil, y sin la migración igual lista los productos", a
   // sin la columna, el panel no muestra los selectores (y no manda el campo al guardar)
   assert.equal("perfil_dulzor" in producto, false);
 });
+
+// ===== Notas de sabor =====
+const { separarNotas } = require("../backend/lib/supabase.js");
+
+test("las notas se separan por ';' y, si no hay ninguno, por comas", () => {
+  assert.deepEqual(separarNotas("Caramelo; Frutos rojos ;Cítrico"), ["Caramelo", "Frutos rojos", "Cítrico"]);
+  assert.deepEqual(separarNotas("Caramelo, chocolate, lima"), ["Caramelo", "Chocolate", "Lima"]);
+  // Con ";" las comas quedan adentro de la nota
+  assert.deepEqual(separarNotas("Frutos rojos, ciruela; Cacao"), ["Frutos rojos, ciruela", "Cacao"]);
+  assert.deepEqual(separarNotas(""), []);
+  assert.deepEqual(separarNotas(null), []);
+  assert.deepEqual(separarNotas(" ; , "), []);
+});

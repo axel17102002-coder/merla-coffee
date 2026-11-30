@@ -37,6 +37,19 @@ function sbRpc(nombre, args) {
   return sb(`rpc/${nombre}`, { method: "POST", body: args });
 }
 
+// Las notas de sabor se cargan en el panel separadas por ";". Si no hay ningún
+// ";", se separan por comas ("Caramelo, chocolate, lima" eran una sola nota en
+// la tienda). Cada una arranca con mayúscula, como el resto.
+function separarNotas(texto) {
+  const limpio = String(texto || "").trim();
+  if (!limpio) return [];
+  return limpio
+    .split(limpio.includes(";") ? ";" : ",")
+    .map((n) => n.trim())
+    .filter((n) => /[\p{L}\p{N}]/u.test(n)) // sin restos sueltos como ","
+    .map((n) => n.charAt(0).toUpperCase() + n.slice(1));
+}
+
 // Trae el catálogo completo: productos activos con sus presentaciones activas.
 // Se consultan por separado para que también funcione mientras la relación
 // producto_id → productos.id todavía no fue creada en Supabase tras importar
@@ -48,7 +61,7 @@ async function obtenerCatalogo() {
   ]);
   return productos.map((p) => ({
     ...p,
-    notas: p.notas ? p.notas.split(";").map((n) => n.trim()).filter(Boolean) : [],
+    notas: separarNotas(p.notas),
     presentaciones: presentaciones.filter((x) => x.producto_id === p.id),
   }));
 }
@@ -88,4 +101,4 @@ async function cuponYaUsado(codigo, email) {
   }
 }
 
-module.exports = { sb, sbRpc, obtenerCatalogo, obtenerCupon, obtenerPuntos, cuponYaUsado };
+module.exports = { sb, sbRpc, obtenerCatalogo, separarNotas, obtenerCupon, obtenerPuntos, cuponYaUsado };

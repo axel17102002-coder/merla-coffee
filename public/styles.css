@@ -1993,3 +1993,178 @@ section[id], footer[id] { scroll-margin-top: 90px; }
 @media (prefers-reduced-motion: reduce) {
   .cart-btn__badge.salta { animation: none; }
 }
+
+/* =====================================================================
+   Ajustes visuales (diciembre 2026)
+   ===================================================================== */
+
+/* Títulos: reparten las palabras parejo (antes "quieras," quedaba solo en
+   un renglón del inicio) */
+.hero h1 > span, .hero h1 > em { display: block; }
+.hero h1 > span, .hero h1 > em, .section__head h2, .catalogo__subhead h3, .about h2 { text-wrap: balance; }
+.hero__sub, .section__head p, .about__text p { text-wrap: pretty; }
+
+/* Menú: los ítems nunca se parten en dos renglones ("Club / Merla"). Donde no
+   entran en una línea, pasa al menú desplegable, igual que en el celular. */
+.header__nav a { white-space: nowrap; }
+@media (max-width: 1000px) {
+  .burger { display: block; }
+  .header__nav {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    background: var(--crema-suave);
+    border-bottom: 1px solid var(--crema-borde);
+    padding: 8px 0;
+    box-shadow: 0 12px 24px rgba(34, 48, 31, 0.08);
+  }
+  .header__nav.open { display: flex; }
+  .header__nav a { padding: 12px clamp(16px, 4vw, 48px); border-radius: 0; text-align: left; }
+}
+
+/* Tablet: como en el celular, primero el título y el botón, después la foto
+   (antes la foto ocupaba la primera pantalla y el título quedaba abajo) */
+@media (min-width: 721px) and (max-width: 900px) {
+  .hero__img { order: 0; max-width: none; }
+  .hero__img img { aspect-ratio: 16 / 9; }
+}
+
+/* Tarjeta: el puntaje SCA va en la foto; junto al nombre solo en celular */
+.card__titulo { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+.card__sca-chico {
+  display: none;
+  flex: none;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #8a5a2b;
+  background: #f4e3cf;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+.card__notas-texto { display: none; }
+.card__stock--ultima .corto { display: none; }
+
+/* Unidad / Pack x5: más finito, que no compita con el precio */
+.pres { padding: 3px; }
+.pres__btn { height: 30px; font-size: 0.78rem; white-space: nowrap; }
+.pres__btn em { font-size: 0.66rem; }
+
+/* Pocas reseñas: una tarjeta centrada y angosta, no estirada a todo el ancho */
+.resenas__lista:has(> :only-child) { max-width: 560px; margin-inline: auto; }
+.resenas__lista:has(> :nth-child(2):last-child) { max-width: 860px; margin-inline: auto; }
+@media (max-width: 720px) {
+  .resenas__lista > .resena:only-child { flex-basis: 100%; }
+}
+
+/* Carrito: títulos de cada paso con aire y ayuda debajo del email */
+.cart__datos { margin: 18px 0 12px; }
+.cart__datos .entrega__form { margin-top: 0; margin-bottom: 8px; }
+.entrega__label { font-size: 0.92rem; margin-bottom: 10px; }
+.cart__ayuda { font-size: 0.76rem; line-height: 1.4; margin: 6px 4px 0; color: #66705f; }
+.cart .cart__ayuda { color: var(--panel-tenue); }
+.cart-item__total { align-self: start; padding-top: 2px; }
+
+/* Envío gratis: barrita de progreso */
+.cart__gratis { margin: 10px 0 12px; }
+.cart__gratis p { font-size: 0.8rem; margin-bottom: 6px; color: var(--caramelo); }
+.cart__gratis p .icono { margin-right: 4px; }
+.cart__gratis-barra { height: 6px; border-radius: 999px; background: var(--crema-borde); overflow: hidden; }
+.cart__gratis-barra span { display: block; height: 100%; border-radius: inherit; background: var(--caramelo); transition: width 0.4s ease; }
+.cart__gratis--listo .cart__gratis-barra span { background: #2e7d4f; }
+.cart .cart__gratis p { color: var(--panel-calido); }
+.cart .cart__gratis-barra { background: var(--panel-borde); }
+.cart .cart__gratis--listo p { color: #93d6a8; }
+.cart .cart__gratis--listo .cart__gratis-barra span { background: #93d6a8; }
+
+/* Barra del carrito: solo en celular (ver más abajo) */
+.barra-carrito { display: none; }
+
+@media (max-width: 720px) {
+  /* Beneficios: tira compacta (antes, cuatro tarjetas altas ocupaban una
+     pantalla entera antes de llegar a los cafés) */
+  .benefits { gap: 8px; padding-bottom: 24px; }
+  .benefit { flex-direction: row; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; }
+  .benefit:hover { transform: none; box-shadow: none; }
+  .benefit__icon { width: 32px; height: 32px; border-radius: 10px; }
+  .benefit__icon .icono { width: 17px; height: 17px; }
+  .benefit strong { font-size: 0.78rem; line-height: 1.25; }
+  .benefit p { font-size: 0.7rem; line-height: 1.3; }
+
+  /* Barra fija "Ver carrito · $ total" en lugar del botón de WhatsApp */
+  .barra-carrito:not([hidden]) {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    z-index: 80;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 56px;
+    padding: 0 20px 0 16px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--verde);
+    color: var(--crema);
+    font: 700 0.95rem var(--fuente-texto);
+    box-shadow: 0 10px 28px rgba(34, 48, 31, 0.32);
+    cursor: pointer;
+    animation: barra-entra 0.3s ease;
+  }
+  .barra-carrito:active { transform: scale(0.98); }
+  .barra-carrito__icono { position: relative; display: grid; place-items: center; }
+  .barra-carrito__icono b {
+    position: absolute;
+    top: -8px;
+    right: -10px;
+    min-width: 19px;
+    height: 19px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--caramelo-suave);
+    color: var(--cacao);
+    font-size: 0.68rem;
+    font-weight: 800;
+    display: grid;
+    place-items: center;
+  }
+  .barra-carrito__texto { flex: 1; text-align: left; padding-left: 6px; }
+  .barra-carrito__total { font-family: var(--fuente-display); font-size: 1.1rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+  body.con-carrito .wa-float { display: none; }
+  body.con-carrito { padding-bottom: 80px; }
+  body.con-carrito .toast { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+}
+@keyframes barra-entra { from { transform: translateY(16px); opacity: 0; } }
+
+@media (max-width: 560px) {
+  .card__sca-chico { display: inline-block; }
+  /* Notas en texto, enteras, en hasta dos renglones de alto fijo (así todas
+     las tarjetas miden lo mismo y la foto se recorta igual en cada café) */
+  .card__notes { display: none; }
+  .card__notas-texto {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    min-height: 2.7em;
+    margin: 0;
+    font-size: 0.74rem;
+    line-height: 1.35;
+    color: #5a6552;
+  }
+  /* "Quedan 5" en una pastilla chica, no en dos renglones sobre la foto */
+  .card__stock--ultima { right: auto; left: 8px; bottom: 8px; padding: 4px 8px; font-size: 0.62rem; white-space: nowrap; }
+  .card__stock--ultima .largo { display: none; }
+  .card__stock--ultima .corto { display: inline; }
+  .pres__btn { height: 28px; font-size: 0.72rem; gap: 4px; }
+  .pres__btn em { font-size: 0.62rem; padding: 0 4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .barra-carrito:not([hidden]) { animation: none; }
+}

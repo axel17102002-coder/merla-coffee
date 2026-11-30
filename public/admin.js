@@ -2336,7 +2336,7 @@ function formularioDatosProducto(p) {
         ${campo("variedad", "Variedad", 80)}${campo("proceso", "Proceso", 60)}
         ${campo("tostador", "Tostador", 60)}${campo("sca", "Puntaje SCA", 10)}
       </div>
-      ${campo("notas", "Notas separadas por ;", 200)}
+      ${campo("notas", "Notas separadas por coma (ej. Caramelo, Cítrico)", 200)}
       ${"perfil_dulzor" in p ? `<div class="fila__editor-perfil">
         <p class="fila__editor-perfil-titulo">Perfil de sabor <span>(de 1 a 5; se ve en la tienda y en "¿Cuál es para vos?")</span></p>
         <div class="fila__editor-grilla">${selectorPerfil(p, "perfil_dulzor", "Dulzor")}${selectorPerfil(p, "perfil_acidez", "Acidez")}${selectorPerfil(p, "perfil_cuerpo", "Cuerpo")}</div>

@@ -355,7 +355,7 @@ function badgeStock(p) {
   // `descontinuado` se edita desde el panel (Productos y Stock); antes estos
   // ids venían hardcodeados acá y había que tocar el código en cada cambio.
   if (p.descontinuado && p.stock > 0) {
-    return `<span class="card__stock--ultima">${icono("llama")} Últimas ${p.stock} unidades</span>`;
+    return `<span class="card__stock--ultima">${icono("llama")} <span class="largo">Últimas ${p.stock} unidades</span><span class="corto">Quedan ${p.stock}</span></span>`;
   }
   if (p.stock === 0) return `<span class="card__stock card__stock--agotado">Agotado</span>`;
   if (p.stock <= 5) return `<span class="card__stock">¡Quedan ${p.stock}!</span>`;
@@ -374,8 +374,12 @@ function tarjetaProducto(p, i) {
         ${badgeStock(p)}
       </div>
       <div class="card__body">
-        <h3>${p.nombre}</h3>
+        <div class="card__titulo">
+          <h3>${p.nombre}</h3>
+          ${p.sca ? `<span class="card__sca-chico">SCA ${escaparHtml(p.sca)}</span>` : ""}
+        </div>
         <div class="card__notes">${p.notas.map((n) => `<span class="chip">${n}</span>`).join("")}</div>
+        ${p.notas.length ? `<p class="card__notas-texto">${escaparHtml(p.notas.join(" · "))}</p>` : ""}
         ${barrasPerfil(p, "perfil--tarjeta")}
         <button class="card__more" data-modal="${p.id}">Ver detalle ${icono("chevron")}</button>
         ${p.stock > 0 ? selectorPresentaciones(p) : ""}
@@ -860,6 +864,40 @@ function totalTransferencia(calc) {
   return precioTransferencia(calc.total - envio) + envio;
 }
 
+// Celular: barra fija "Ver carrito · $ total" mientras haya algo en el carrito.
+// Reemplaza al botón de WhatsApp, que tapaba el "Agregar" de las tarjetas.
+function renderBarraCarrito(items, unidades) {
+  const barra = $("#barra-carrito");
+  if (!barra) return;
+  const hay = items.length > 0;
+  barra.hidden = !hay;
+  document.body.classList.toggle("con-carrito", hay);
+  if (!hay) return;
+  const total = items.reduce((suma, { presentacion, qty }) => {
+    const info = productoDe(presentacion);
+    return suma + (info ? info.pres.precio * qty : 0);
+  }, 0);
+  $("#barra-carrito-cant").textContent = unidades;
+  $("#barra-carrito-total").textContent = formatear(total);
+  barra.setAttribute("aria-label", `Ver carrito: ${unidades} ${unidades === 1 ? "producto" : "productos"}, ${formatear(total)}`);
+}
+
+// Envío gratis: la barrita aparece recién a mitad de camino. Lejos del mínimo
+// ("te faltan $ 87.755" con una sola drip bag) desanimaba más de lo que ayudaba.
+function renderEnvioGratis(gratisDesde, subtotal) {
+  const caja = $("#cart-gratis");
+  if (!caja) return;
+  const avance = gratisDesde > 0 ? subtotal / gratisDesde : 0;
+  caja.hidden = !(gratisDesde > 0 && avance >= 0.5);
+  if (caja.hidden) return;
+  const falta = gratisDesde - subtotal;
+  caja.classList.toggle("cart__gratis--listo", falta <= 0);
+  $("#cart-gratis-texto").innerHTML = falta <= 0
+    ? `${icono("camion")} <strong>¡Tenés envío gratis!</strong>`
+    : `${icono("camion")} Te faltan <strong>${formatear(falta)}</strong> para el envío gratis`;
+  $("#cart-gratis-barra").style.width = `${Math.min(100, Math.round(avance * 100))}%`;
+}
+
 /**
  * Renderiza completamente el carrito.
  *
@@ -885,6 +923,7 @@ function renderCarrito() {
   }
   badge.dataset.listo = "1";
   badge.textContent = unidades;
+  renderBarraCarrito(items, unidades);
 
   $("#email-input").value = emailCliente();
   renderPuntosWidget();
@@ -918,10 +957,7 @@ function renderCarrito() {
             <button data-mas="${presentacion}" aria-label="Sumar">${icono("mas")}</button>
           </div>
         </div>
-        <div style="text-align:right">
-          <div class="cart-item__total">${formatear(pres.precio * qty)}</div>
-          <button class="cart-item__remove" data-quitar="${presentacion}">Quitar</button>
-        </div>
+        <div class="cart-item__total">${formatear(pres.precio * qty)}</div>
       </div>`;
     })
     .join("");
@@ -1007,12 +1043,7 @@ function renderCarrito() {
   } else if (resumen.unidadesSueltas > 0 && faltan <= 2) {
     avisos.push(`Agregá ${faltan} unidad${faltan > 1 ? "es" : ""} suelta${faltan > 1 ? "s" : ""} más y llevate ${cfg.descuentoPorcentaje}% OFF`);
   }
-  if (gratisDesde > 0) {
-    const faltaGratis = gratisDesde - resumen.subtotal;
-    avisos.push(faltaGratis <= 0
-      ? "¡Tenés envío gratis en este pedido!"
-      : `Te faltan ${formatear(faltaGratis)} para tener envío gratis`);
-  }
+  renderEnvioGratis(gratisDesde, resumen.subtotal);
   $("#discount-hint").textContent = avisos.join(" · ");
 
   $("#cart-earn").textContent = emailValido(emailCliente())
@@ -2143,7 +2174,7 @@ function abrirModal(id) {
         ${p.tostador ? `<div><strong>Tostado por</strong>${p.tostador}</div>` : ""}
         ${p.sca ? `<div><strong>Puntaje SCA</strong>${p.sca}</div>` : ""}
         ${p.notas.length ? `<div><strong>Notas</strong>${p.notas.join(", ")}</div>` : ""}
-        <div><strong>Stock</strong>${p.stock > 0 ? `${p.stock} ${p.tipo === "simple" ? "unidades" : "drip bags"}` : "Agotado"}</div>
+        ${p.stock <= 0 ? `<div><strong>Stock</strong>Agotado</div>` : p.stock <= 5 ? `<div><strong>Stock</strong>¡Quedan ${p.stock}!</div>` : ""}
       </div>
       ${p.stock > 0 ? selectorPresentaciones(p) : ""}
       <div class="modal__foot">
@@ -2353,6 +2384,7 @@ $("#club-email").addEventListener("keydown", (e) => {
 });
 
 $("#cart-open").addEventListener("click", abrirCarrito);
+$("#barra-carrito").addEventListener("click", abrirCarrito);
 $("#cart-close").addEventListener("click", cerrarCarrito);
 $("#overlay").addEventListener("click", cerrarCarrito);
 $("#checkout").addEventListener("click", checkoutWhatsApp);
