@@ -3,7 +3,8 @@ const $ = (s) => document.querySelector(s);
 const formato = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
 
 function escapar(v) {
-  return String(v || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]));
+  // 0 se muestra ("0 bags"); null, undefined y false quedan vacíos
+  return String(v == null || v === false ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]));
 }
 // La clave vive en sessionStorage (se borra al cerrar el navegador) o, si se
 // tildó "Mantener la sesión iniciada", en localStorage. En el iPhone el panel
@@ -293,6 +294,78 @@ function textoCopiarEnvio(p) {
   return lineas.join("\n");
 }
 
+// ===== Contacto rápido del pedido =====
+// Cada dato se copia de un toque y, si hay teléfono, los mensajes de WhatsApp
+// salen escritos según la etapa (sin teléfono, se copian para pegarlos).
+function direccionDe(p) {
+  const e = p.envio || {};
+  if (esRetiro(p)) return "";
+  if (e.opcionTipo === "sucursal") {
+    return [e.sucursal && e.sucursal.descripcion, e.sucursal && e.sucursal.direccion].filter(Boolean).join(" — ");
+  }
+  return [e.direccion, e.ciudad, e.provincia, e.cp && `CP ${e.cp}`].filter(Boolean).join(", ");
+}
+
+function mensajesPedido(p, conTelefono) {
+  const e = p.envio || {};
+  const pila = String(e.nombre || "").trim().split(/\s+/)[0] || "";
+  const saludo = pila ? `¡Hola ${pila}!` : "¡Hola!";
+  const num = numeroDe(p);
+  const etapa = etapaDe(p);
+  const lista = [];
+  if (etapa === "por_cobrar") {
+    lista.push({ etiqueta: "Recordar el pago", texto: `${saludo} Te escribo de Merla Coffee ☕ por tu pedido ${num} de ${formato.format(p.total || 0)}. ¿Pudiste hacer la transferencia? Cuando la hagas, pasame el comprobante por acá y lo preparamos.` });
+  }
+  if (etapa === "por_preparar") {
+    lista.push({ etiqueta: "Confirmar el pedido", texto: `${saludo} ¡Gracias por tu compra! Ya estamos preparando tu pedido ${num} de Merla Coffee ☕ Te aviso apenas ${esRetiro(p) ? "esté listo para retirar" : "salga"}.` });
+  }
+  if (etapa === "en_camino") {
+    if (esRetiro(p)) {
+      lista.push({ etiqueta: "Listo para retirar", texto: `${saludo} Tu pedido ${num} de Merla Coffee ya está listo para retirar ☕ ¿Qué día y horario te queda cómodo?` });
+    } else if (esEnvioLocal(p)) {
+      lista.push({ etiqueta: "Va en camino", texto: `${saludo} Tu pedido ${num} de Merla Coffee ya está en camino 🛵 ¡Que lo disfrutes!` });
+    } else {
+      const link = p.tracking_url || urlTracking(e.transportista, p.tracking_codigo);
+      const correo = e.transportista ? ` por ${e.transportista}` : "";
+      lista.push({
+        etiqueta: "Ya salió",
+        texto: p.tracking_codigo
+          ? `${saludo} Tu pedido ${num} de Merla Coffee ya salió${correo} 📦 El código de seguimiento es ${p.tracking_codigo}${link ? `: ${link}` : ""}`
+          : `${saludo} Tu pedido ${num} de Merla Coffee ya salió${correo} 📦 Apenas tenga el código de seguimiento te lo paso.`,
+      });
+    }
+  }
+  if (etapa === "entregados") {
+    lista.push({ etiqueta: "¿Llegó bien?", texto: `${saludo} ¿Cómo llegó tu pedido ${num}? Espero que lo estés disfrutando ☕ Cualquier cosa, escribime.` });
+  }
+  if (conTelefono) lista.push({ etiqueta: "Mensaje libre", texto: `${saludo} Te escribo de Merla Coffee por tu pedido ${num}. ` });
+  return lista;
+}
+
+function bloqueContacto(p) {
+  const e = p.envio || {};
+  const datos = [
+    ["Teléfono", e.telefono],
+    ["Email", p.cliente_email],
+    [e.opcionTipo === "sucursal" ? "Sucursal" : "Dirección", direccionDe(p)],
+    ["Seguimiento", p.tracking_codigo],
+  ].filter(([, v]) => v && String(v).trim());
+  const tel = telWhatsapp(e.telefono);
+  const cerrado = p.estado === "cancelado" || p.estado === "rechazado";
+  const mensajes = cerrado ? [] : mensajesPedido(p, Boolean(tel));
+  if (!datos.length && !mensajes.length) return "";
+  const chips = datos.map(([etiqueta, valor]) => `<button type="button" class="dato" data-action="copiar-dato" data-valor="${escapar(valor)}" data-etiqueta="${escapar(etiqueta)}" title="Copiar ${escapar(etiqueta.toLowerCase())}">
+        <small>${escapar(etiqueta)}</small><span>${escapar(valor)}</span><svg class="ico" aria-hidden="true"><use href="#a-copiar"/></svg>
+      </button>`).join("");
+  const botones = mensajes.map((m) => tel
+    ? `<a class="p-btn p-sec p-sm" href="https://wa.me/${tel}?text=${encodeURIComponent(m.texto)}" target="_blank" rel="noopener"><svg class="ico"><use href="#a-chat"/></svg>${escapar(m.etiqueta)}</a>`
+    : `<button type="button" class="p-btn p-sec p-sm" data-action="copiar-dato" data-valor="${escapar(m.texto)}" data-etiqueta="Mensaje"><svg class="ico"><use href="#a-copiar"/></svg>${escapar(m.etiqueta)}</button>`).join("");
+  return `<section class="contacto" aria-label="Contacto">
+      ${chips ? `<div class="contacto__datos">${chips}</div>` : ""}
+      ${botones ? `<div class="contacto__wa"><span class="contacto__titulo">${tel ? "WhatsApp" : "Mensaje para copiar"}</span>${botones}</div>` : ""}
+    </section>`;
+}
+
 // Bloque operativo de despacho en cada pedido cobrado: estado de entrega,
 // código de tracking, botón de copiar datos y envío de mail de despacho.
 function panelDespacho(p) {
@@ -452,6 +525,7 @@ function renderPedidos() {
     (etapaPedidos === "por_cobrar" && carritos ? ` Los ${carritos} carrito${carritos === 1 ? "" : "s"} de Mercado Pago sin pagar están en «Todos».` : "");
   $("#etapa-ayuda").textContent = ayuda;
   $("#etapa-ayuda").hidden = !ayuda;
+  $("#lista-preparar").hidden = Boolean(pedidosBusqueda) || etapaPedidos !== "por_preparar" || !cuentas.por_preparar;
 
   // Con búsqueda activa se ven todas las etapas
   let lista = pedidosBusqueda || etapaPedidos === "todos" ? base : base.filter((p) => etapaDe(p) === etapaPedidos);
@@ -523,6 +597,7 @@ function tarjetaPedido(p) {
         <span class="pedido__email">${escapar(p.cliente_email || "Sin email")}</span>
         <strong>${formato.format(p.total)}</strong>
       </div>
+      ${bloqueContacto(p)}
       ${cliente}${pago}${cupon}${puntos}${entrega}${estadoMail}${selectorMetodoMp(p)}${panelDespacho(p)}
       <div class="pedido__actions">
         <button class="p-btn p-texto" data-action="eliminar" data-id="${escapar(p.id)}" title="Eliminar pedido"><svg class="ico"><use href="#a-tacho"/></svg>Eliminar</button>
@@ -535,8 +610,11 @@ function tarjetaPedido(p) {
     </article>`;
 }
 
+// Pedidos viejos abiertos desde el buscador rápido: no están entre los 200 de
+// la lista y no se suman a ella (cambiarían los conteos por etapa).
+const pedidosExtra = new Map();
 function buscarPedido(id) {
-  return (pedidosBusqueda || []).find((p) => p.id === id) || pedidosCache.find((p) => p.id === id);
+  return (pedidosBusqueda || []).find((p) => p.id === id) || pedidosCache.find((p) => p.id === id) || pedidosExtra.get(id);
 }
 
 function abrirDetalle(id) {
@@ -553,6 +631,7 @@ function cerrarDetalle() {
   $("#pedido-detalle").hidden = true;
   document.body.classList.remove("sin-scroll");
   document.querySelectorAll("#pedidos .fp--abierto").forEach((f) => f.classList.remove("fp--abierto"));
+  if (listaDesactualizada && !panelOcupado()) ponerListaAlDia();
 }
 
 function renderDetalle() {
@@ -571,6 +650,8 @@ async function cargarPedidos() {
     // frenan la carga si fallan: la contribución simplemente queda sin costo.
     const [{ pedidos }] = await Promise.all([api("/api/admin-pedidos"), cargarCostosInsights()]);
     pedidosCache = pedidos;
+    pedidosListos = true;
+    listaDesactualizada = false;
     renderPedidos();
     renderInsights();
     renderInicio();
@@ -579,6 +660,176 @@ async function cargarPedidos() {
   } catch (err) {
     mensaje("#panel-message", `⚠️ ${err.message}`);
   }
+}
+
+// ===== Pedidos nuevos sin recargar =====
+// Con el panel abierto y a la vista, cada minuto se fija si entró algo. No
+// repinta debajo del dedo: con un detalle, un diálogo o el pedido manual
+// abiertos solo avisa, y la lista se pone al día al cerrarlos.
+const REVISAR_CADA = 60 * 1000;
+const TITULO_PANEL = document.title;
+let revisionTimer = null;
+let ultimaRevision = 0;
+let pedidosSinVer = 0;
+let listaDesactualizada = false;
+let pedidosListos = false; // hasta la primera carga, todo parecería "nuevo"
+
+// Lo que es trabajo: ni carritos de Mercado Pago sin pagar ni cancelados
+const esTrabajo = (p) => !["carrito", "cerrado"].includes(etapaDe(p));
+
+function actualizarTituloPestana() {
+  document.title = pedidosSinVer ? `(${pedidosSinVer}) ${TITULO_PANEL}` : TITULO_PANEL;
+}
+
+function marcarPedidosVistos() {
+  pedidosSinVer = 0;
+  actualizarTituloPestana();
+}
+
+const panelOcupado = () => Boolean(pedidoAbierto || document.querySelector("dialog[open]") || !$("#pedido-manual").hidden);
+
+function ponerListaAlDia() {
+  listaDesactualizada = false;
+  renderPedidos();
+  renderInicio();
+}
+
+async function revisarPedidosNuevos() {
+  if (!pedidosListos || document.hidden || $("#panel").hidden) return;
+  if (Date.now() - ultimaRevision < 20 * 1000) return; // al volver a la pestaña, no de a ráfagas
+  ultimaRevision = Date.now();
+  try {
+    const { pedidos } = await api("/api/admin-pedidos");
+    const antes = new Map(pedidosCache.map((p) => [p.id, p]));
+    // Nuevo = no estaba, o era un carrito y ahora está cobrado
+    const nuevos = pedidos.filter((p) => esTrabajo(p) && !(antes.has(p.id) && esTrabajo(antes.get(p.id))));
+    if (!nuevos.length) return;
+    pedidosCache = pedidos;
+    if (panelOcupado()) listaDesactualizada = true;
+    else ponerListaAlDia();
+    if (destinoActual !== "pedidos" || document.hidden) {
+      pedidosSinVer += nuevos.length;
+      actualizarTituloPestana();
+    }
+    const p = nuevos[0];
+    const quien = (p.envio && p.envio.nombre) || p.cliente_email || "";
+    avisar(nuevos.length === 1
+      ? `Pedido nuevo ${numeroDe(p)}${quien ? ` · ${quien}` : ""} · ${formato.format(p.total || 0)}`
+      : `Entraron ${nuevos.length} pedidos nuevos`, {
+      tipo: "info",
+      duracion: 15000,
+      accion: { texto: "Ver", fn: () => verPedidosNuevos(nuevos) },
+    });
+  } catch {
+    // Sin conexión o la base no respondió: se vuelve a intentar en un minuto
+  }
+}
+
+function verPedidosNuevos(nuevos) {
+  const etapas = new Set(nuevos.map(etapaDe));
+  etapaPedidos = etapas.size === 1 ? [...etapas][0] : "todos";
+  filtroCanal = "todos";
+  $("#filtro-canal").value = "todos";
+  if (nuevos.length === 1) cerrarDetalle();
+  irA("pedidos");
+  ponerListaAlDia();
+  if (nuevos.length === 1) abrirDetalle(nuevos[0].id);
+}
+
+function empezarRevisionPedidos() {
+  if (revisionTimer) return;
+  revisionTimer = setInterval(revisarPedidosNuevos, REVISAR_CADA);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) revisarPedidosNuevos(); });
+}
+
+// ===== Lista para preparar =====
+// Todo lo que está "Por preparar" en una hoja: cuánto de cada café sale en
+// total y, abajo, pedido por pedido para ir tildando. Se puede imprimir.
+function nombreSinPresentacion(nombre) {
+  return String(nombre || "—").replace(/\s[-·]\s[^-·]+$/, "");
+}
+function presentacionDeItem(nombre) {
+  const m = String(nombre || "").match(/\s[-·]\s([^-·]+)$/);
+  return m ? m[1].trim() : "";
+}
+// Unidades reales de una línea (un pack x5 son 5). Los pedidos guardan
+// `unidades`; si falta, se deduce del nombre de la presentación ("Pack x5").
+function unidadesDeItem(it) {
+  if (Number(it.unidades) > 0) return Number(it.unidades);
+  const qty = Number(it.qty) || 0;
+  const pack = presentacionDeItem(it.nombre).match(/x\s*(\d+)/i);
+  return pack ? qty * Number(pack[1]) : qty;
+}
+
+function datosParaPreparar() {
+  const pedidos = pedidosCache
+    .filter((p) => etapaDe(p) === "por_preparar")
+    .sort((a, b) => new Date(a.creado) - new Date(b.creado));
+  const porProducto = new Map();
+  for (const p of pedidos) {
+    for (const it of p.items || []) {
+      const clave = it.producto_id || nombreSinPresentacion(it.nombre);
+      if (!porProducto.has(clave)) porProducto.set(clave, { nombre: nombreSinPresentacion(it.nombre), unidades: 0, detalle: new Map() });
+      const fila = porProducto.get(clave);
+      const qty = Number(it.qty) || 0;
+      fila.unidades += unidadesDeItem(it);
+      const pres = presentacionDeItem(it.nombre) || "Unidad";
+      fila.detalle.set(pres, (fila.detalle.get(pres) || 0) + qty);
+    }
+  }
+  const productos = [...porProducto.values()].sort((a, b) => b.unidades - a.unidades || a.nombre.localeCompare(b.nombre));
+  return { pedidos, productos, unidades: productos.reduce((t, x) => t + x.unidades, 0) };
+}
+
+function abrirListaPreparar() {
+  const { pedidos, productos, unidades } = datosParaPreparar();
+  let dlg = $("#preparar-dialogo");
+  if (!dlg) {
+    dlg = document.createElement("dialog");
+    dlg.id = "preparar-dialogo";
+    dlg.className = "dlg preparar";
+    document.body.appendChild(dlg);
+    dlg.addEventListener("click", (e) => {
+      if (e.target === dlg || e.target.closest("[data-preparar-cerrar]")) return dlg.close();
+      if (e.target.closest("[data-preparar-imprimir]")) window.print();
+    });
+  }
+  const fecha = new Date().toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" });
+  dlg.innerHTML = `<div class="preparar__cuerpo">
+      <div class="preparar__cabeza">
+        <div>
+          <h3 class="dlg__titulo">Lista para preparar</h3>
+          <p class="dlg__texto">${escapar(fecha)} · ${pedidos.length} pedido${pedidos.length === 1 ? "" : "s"} · ${unidades} unidad${unidades === 1 ? "" : "es"}</p>
+        </div>
+        <button type="button" class="detalle__cerrar preparar__x" data-preparar-cerrar aria-label="Cerrar">✕</button>
+      </div>
+      ${pedidos.length ? `
+      <h4 class="preparar__sub">En total</h4>
+      <table class="preparar__tabla">
+        <thead><tr><th>Producto</th><th>Presentación</th><th class="num">Unidades</th></tr></thead>
+        <tbody>${productos.map((x) => `<tr>
+          <td>${escapar(x.nombre)}</td>
+          <td>${[...x.detalle].map(([pres, n]) => `${n}× ${escapar(pres)}`).join(" + ")}</td>
+          <td class="num"><strong>${x.unidades}</strong></td>
+        </tr>`).join("")}</tbody>
+      </table>
+      <h4 class="preparar__sub">Pedido por pedido</h4>
+      <ol class="preparar__pedidos">${pedidos.map((p) => `<li>
+          <label>
+            <input type="checkbox">
+            <span class="preparar__pedido">
+              <strong>${escapar(numeroDe(p))} · ${escapar((p.envio && p.envio.nombre) || p.cliente_email || "Sin nombre")}</strong>
+              <small>${escapar(resumenEntrega(p).replace(/^\S+\s/, ""))}${direccionDe(p) ? ` — ${escapar(direccionDe(p))}` : ""}</small>
+              <span>${(p.items || []).map((it) => `${escapar(it.qty)}× ${escapar(it.nombre)}`).join(" · ")}</span>
+            </span>
+          </label>
+        </li>`).join("")}</ol>` : estadoVacio({ icono: "a-check", titulo: "Nada por preparar", texto: "Cuando entre un pedido cobrado, aparece acá." })}
+      <div class="preparar__acciones">
+        <button type="button" class="p-btn p-sec" data-preparar-cerrar>Cerrar</button>
+        ${pedidos.length ? `<button type="button" class="p-btn p-pri" data-preparar-imprimir><svg class="ico"><use href="#a-imprimir"/></svg>Imprimir</button>` : ""}
+      </div>
+    </div>`;
+  dlg.showModal();
 }
 
 // ===== Búsqueda de pedidos (por email o número) =====
@@ -760,18 +1011,23 @@ function calcularInsights(pedidos) {
     porCanal[canal] = (porCanal[canal] || 0) + 1;
   }
 
-  // Ranking de productos: unidades vendidas por nombre (solo pedidos cobrados)
-  const unidadesPorProducto = {};
+  // Ranking por café, con todas sus presentaciones juntas (antes "Andino -
+  // Unidad" y "Andino - Pack x5" iban separados): unidades reales (un pack x5
+  // suma 5) y lo que facturó. Solo pedidos cobrados.
+  const porProducto = {};
   for (const p of aprobados) {
     for (const it of p.items || []) {
-      const nombre = it.nombre || "—";
-      unidadesPorProducto[nombre] = (unidadesPorProducto[nombre] || 0) + (Number(it.qty) || 0);
+      const clave = it.producto_id || nombreSinPresentacion(it.nombre);
+      if (!porProducto[clave]) porProducto[clave] = { nombre: nombreSinPresentacion(it.nombre), unidades: 0, revenue: 0 };
+      porProducto[clave].unidades += unidadesDeItem(it);
+      porProducto[clave].revenue += (Number(it.precio_unitario) || 0) * (Number(it.qty) || 0);
     }
   }
-  const topProductos = Object.entries(unidadesPorProducto)
-    .map(([nombre, unidades]) => ({ nombre, unidades }))
-    .sort((a, b) => b.unidades - a.unidades)
-    .slice(0, 5);
+  const unidadesVendidas = Object.values(porProducto).reduce((t, x) => t + x.unidades, 0);
+  const topProductos = Object.values(porProducto)
+    .sort((a, b) => b.unidades - a.unidades || b.revenue - a.revenue)
+    .slice(0, 8)
+    .map((x) => ({ ...x, parte: unidadesVendidas ? Math.round((x.unidades / unidadesVendidas) * 100) : 0 }));
 
   // Tasa de recompra: clientes (por email) con 2+ compras cobradas ÷ total
   const comprasPorEmail = {};
@@ -791,7 +1047,7 @@ function calcularInsights(pedidos) {
       const origen = costos[it.producto_id] && costos[it.producto_id].origen;
       if (!origen) continue;
       if (!porOrigen[origen]) porOrigen[origen] = { unidades: 0, revenue: 0 };
-      porOrigen[origen].unidades += Number(it.unidades) || 0;
+      porOrigen[origen].unidades += unidadesDeItem(it);
       porOrigen[origen].revenue += (Number(it.precio_unitario) || 0) * (Number(it.qty) || 0);
     }
   }
@@ -942,6 +1198,35 @@ function serieAgrupada(aprobados, granularidad, valorFn) {
     .map(([clave, v]) => ({ clave, total: v.total, etiqueta: etiquetaBucket(v.fecha, granularidad) }));
 }
 
+// Serie por día de los últimos 14 (o desde el inicio del rango, si es más
+// corto). A diferencia de semana/mes, incluye los días sin ventas: en barras
+// diarias, saltearlos haría parecer seguidos días que no lo son.
+function serieDiaria(aprobados, valorFn, dias = 14) {
+  const hoy = new Date();
+  hoy.setHours(0, 0, 0, 0);
+  let desde = new Date(hoy);
+  desde.setDate(desde.getDate() - (dias - 1));
+  const inicioRango = inicioDeRango(insightsRango);
+  if (inicioRango && inicioRango > desde) {
+    desde = new Date(inicioRango);
+    desde.setHours(0, 0, 0, 0);
+  }
+  const buckets = new Map();
+  for (const d = new Date(desde); d <= hoy; d.setDate(d.getDate() + 1)) buckets.set(diaLocal(d), { total: 0, fecha: new Date(d) });
+  for (const p of aprobados) {
+    const d = new Date(p.creado);
+    if (isNaN(d)) continue;
+    const b = buckets.get(diaLocal(d));
+    if (b) b.total += valorFn(p);
+  }
+  return [...buckets].map(([clave, v]) => ({
+    clave,
+    total: v.total,
+    etiqueta: v.fecha.toLocaleDateString("es-AR", { day: "numeric", month: "short" }),
+    larga: v.fecha.toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" }),
+  }));
+}
+
 function renderInsights() {
   sincronizarFiltrosInsights();
   avisarVentanaIncompleta();
@@ -1011,18 +1296,24 @@ function renderPulso(i, prev) {
 // contribución (verde) + costo/envío (gris). Una sola escala ($), sin doble eje.
 function renderTendencia(aprobados) {
   const g = insightsGranularidad;
-  const fact = serieAgrupada(aprobados, g, (p) => Number(p.total) || 0);
+  const serie = (valorFn) => (g === "dia" ? serieDiaria(aprobados, valorFn) : serieAgrupada(aprobados, g, valorFn));
+  const fact = serie((p) => Number(p.total) || 0);
   const cmPorClave = {};
-  for (const s of serieAgrupada(aprobados, g, (p) => contribucionPedido(p).margen)) cmPorClave[s.clave] = s.total;
+  for (const s of serie((p) => contribucionPedido(p).margen)) cmPorClave[s.clave] = s.total;
   const max = Math.max(...fact.map((s) => s.total), 0) || 1;
   const H = 150; // alto del área de barras (px)
-  const cuerpo = !fact.length
-    ? `<div class="vacio">Sin datos en este período.</div>`
-    : `<div class="cols">` + fact.map((s) => {
+  const totalVisible = fact.reduce((t, s) => t + s.total, 0);
+  const resumen = g === "dia"
+    ? `${fact.length} días: ${formato.format(Math.round(totalVisible))}`
+    : `${fact.length} ${g === "semana" ? "semanas" : "meses"} con ventas: ${formato.format(Math.round(totalVisible))}`;
+  const cuerpo = !fact.length || !totalVisible
+    ? `<div class="vacio">Sin ventas en este período.</div>`
+    : `<div class="cols${g === "dia" ? " cols--dia" : ""}">` + fact.map((s) => {
         const facturacion = s.total;
         const margen = Math.max(0, cmPorClave[s.clave] || 0);
         const costo = Math.max(0, facturacion - margen);
-        return `<div class="cols__col" title="${escapar(s.etiqueta)} · facturación ${formato.format(Math.round(facturacion))} · contribución ${formato.format(Math.round(cmPorClave[s.clave] || 0))}">
+        const lectura = `${s.larga || s.etiqueta}: ${facturacion ? `${formato.format(Math.round(facturacion))} de facturación · ${formato.format(Math.round(cmPorClave[s.clave] || 0))} de contribución` : "sin ventas"}`;
+        return `<div class="cols__col" tabindex="0" data-lectura="${escapar(lectura)}" title="${escapar(lectura)}">
             <span class="cols__valor">${formato.format(Math.round(facturacion))}</span>
             <div class="cols__stack">
               <div class="cols__seg cols__seg--costo" style="height:${((costo / max) * H).toFixed(1)}px"></div>
@@ -1038,14 +1329,17 @@ function renderTendencia(aprobados) {
         <p class="stats-panel__sub">Cada barra es la facturación; el verde es la contribución${hayComisionMp() ? " (neta de la comisión de Mercado Pago)" : ""}</p>
       </div>
       <div class="stats-toggle" id="tendencia-toggle">
+        <button data-gran="dia" class="${g === "dia" ? "activo" : ""}">Día</button>
         <button data-gran="semana" class="${g === "semana" ? "activo" : ""}">Semana</button>
-        <button data-gran="mes" class="${g === "semana" ? "" : "activo"}">Mes</button>
+        <button data-gran="mes" class="${g === "mes" ? "activo" : ""}">Mes</button>
       </div>
     </div>
     <div class="leyenda">
       <span class="leyenda__item"><i class="leyenda__sw leyenda__sw--margen"></i>Contribución</span>
       <span class="leyenda__item"><i class="leyenda__sw leyenda__sw--costo"></i>Costo / envío</span>
-    </div>` + cuerpo;
+    </div>` + cuerpo + (totalVisible
+      ? `<p class="tendencia__lectura" id="tendencia-lectura" data-resumen="${escapar(resumen)}" aria-live="polite">${escapar(resumen)}</p>`
+      : "");
 }
 
 // ===== Visitas y carritos (contadores diarios de metricas_dia) =====
@@ -1337,15 +1631,15 @@ function renderTopProductos(top) {
     ? `<div class="vacio">Sin ventas cobradas todavía.</div>`
     : (() => {
         const max = Math.max(...top.map((p) => p.unidades)) || 1;
-        return `<div class="rank">` + top.map((p) => `<div class="rank__fila">
-            <span class="rank__nombre" title="${escapar(p.nombre)}">${escapar(p.nombre)}</span>
-            <span class="rank__valor">${p.unidades} u.</span>
+        return `<div class="rank">` + top.map((p, i) => `<div class="rank__fila" title="${escapar(p.nombre)}: ${p.unidades} unidades (${p.parte}% del total) · ${formato.format(Math.round(p.revenue))}">
+            <span class="rank__nombre"><b class="rank__puesto">${i + 1}</b>${escapar(p.nombre)}</span>
+            <span class="rank__valor">${p.unidades} u. <small>· ${formato.format(Math.round(p.revenue))}</small></span>
             <div class="rank__track"><div class="rank__barra" style="width:${(p.unidades / max) * 100}%"></div></div>
           </div>`).join("") + `</div>`;
       })();
   $("#stats-top-productos").innerHTML =
     `<h3 class="stats-panel__titulo">Más vendidos</h3>
-     <p class="stats-panel__sub">Unidades en pedidos cobrados</p>` + cuerpo;
+     <p class="stats-panel__sub">Por café, en unidades (un pack x5 suma 5) y lo que facturó</p>` + cuerpo;
 }
 
 // Rendimiento por origen/lote: ranking horizontal por unidades, con la
@@ -1380,8 +1674,22 @@ $("#stats-filtros").addEventListener("click", (e) => {
   renderInsights();
 });
 
-// Toggle semana/mes del gráfico de tendencia (encabezado re-renderizado)
+// Lectura de la barra bajo el dedo o el mouse (en el celular no hay "title")
+function leerBarra(e) {
+  const lectura = $("#tendencia-lectura");
+  if (!lectura) return;
+  const col = e.target.closest && e.target.closest("[data-lectura]");
+  document.querySelectorAll("#tendencia .cols__col--leida").forEach((c) => c.classList.toggle("cols__col--leida", c === col));
+  if (col) col.classList.add("cols__col--leida");
+  lectura.textContent = col ? col.dataset.lectura : lectura.dataset.resumen;
+}
+$("#tendencia").addEventListener("pointerover", leerBarra);
+$("#tendencia").addEventListener("focusin", leerBarra);
+$("#tendencia").addEventListener("pointerleave", () => leerBarra({ target: document.body }));
+
+// Toggle día/semana/mes del gráfico de tendencia (encabezado re-renderizado)
 $("#tendencia").addEventListener("click", (e) => {
+  leerBarra(e);
   const b = e.target.closest("[data-gran]");
   if (!b || b.dataset.gran === insightsGranularidad) return;
   insightsGranularidad = b.dataset.gran;
@@ -1423,6 +1731,18 @@ async function manejarAccionPedido(e) {
   const { action, id } = boton.dataset;
 
   if (action === "despachar") return abrirDespacho(id);
+
+  // Un dato del contacto (teléfono, dirección, código…) o un mensaje armado
+  if (action === "copiar-dato") {
+    const valor = boton.dataset.valor || "";
+    try {
+      await navigator.clipboard.writeText(valor);
+      avisar(`${boton.dataset.etiqueta || "Dato"} copiado`, { duracion: 1600 });
+    } catch {
+      prompt("Copiá el dato:", valor);
+    }
+    return;
+  }
 
   // Un toque: el pedido queda entregado (sale de "Por despachar")
   if (action === "marcar-entregado") {
@@ -2062,6 +2382,7 @@ function irA(destino, { historial = true } = {}) {
   const d = DESTINOS[destino] || DESTINOS.inicio;
   destino = DESTINOS[destino] ? destino : "inicio";
   destinoActual = destino;
+  if (destino === "pedidos") marcarPedidosVistos();
   for (const sec of ["inicio", "pedidos", "insights", "gestion"]) $(`#seccion-${sec}`).hidden = d.seccion !== sec;
   document.querySelectorAll("#nav [data-ir]").forEach((b) => {
     b.classList.toggle("nav__item--activo", b.dataset.ir === destino);
@@ -2094,6 +2415,10 @@ $("#nav").addEventListener("click", (e) => {
     return;
   }
   if (e.target.closest("#nav-salir")) return cerrarSesion("");
+  if (e.target.closest("#nav-buscar, [data-buscar]")) {
+    cerrarMenuMas();
+    return abrirBuscador();
+  }
   if (e.target.closest("#nav-tema")) {
     const siguiente = TEMAS[(TEMAS.indexOf(temaActual()) + 1) % TEMAS.length];
     try { localStorage.setItem(TEMA_KEY, siguiente); } catch {}
@@ -2136,6 +2461,213 @@ $("#seccion-inicio").addEventListener("click", (e) => {
     if ($("#pedido-manual").hidden) $("#nuevo-pedido").click();
   }
 });
+
+// ===== Buscador rápido =====
+// "/" o Ctrl/⌘+K desde cualquier lado (o "Buscar" en el menú): pedidos (los
+// de la lista y, por número o email, también los viejos), clientes y productos.
+let productosBuscador = null; // si todavía no se abrió Productos
+let buscadorTexto = "";
+let buscadorRemotos = [];
+let buscandoRemoto = false;
+let buscadorTimer = null;
+
+function normalizarBusqueda(t) {
+  return String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+}
+
+function crearBuscador() {
+  const dlg = document.createElement("dialog");
+  dlg.id = "buscador";
+  dlg.className = "dlg rapido";
+  dlg.setAttribute("aria-label", "Buscar");
+  dlg.innerHTML = `<div class="rapido__caja">
+      <svg class="ico rapido__lupa" aria-hidden="true"><use href="#a-buscar"/></svg>
+      <input id="buscador-input" type="search" autocomplete="off" enterkeyhint="go"
+        placeholder="Pedido (#0123), cliente, email o café" aria-label="Buscar" aria-controls="buscador-lista">
+      <button type="button" class="rapido__esc" data-buscador-cerrar aria-label="Cerrar"><span class="rapido__esc-compu">Esc</span><span class="rapido__esc-celu">Cerrar</span></button>
+    </div>
+    <div class="rapido__lista" id="buscador-lista" role="listbox" aria-label="Resultados"></div>`;
+  document.body.appendChild(dlg);
+  dlg.addEventListener("click", (e) => {
+    if (e.target === dlg || e.target.closest("[data-buscador-cerrar]")) return dlg.close();
+    const r = e.target.closest("[data-resultado]");
+    if (r) abrirResultado(r);
+  });
+  const input = dlg.querySelector("#buscador-input");
+  input.addEventListener("input", () => {
+    buscadorTexto = input.value;
+    buscadorRemotos = [];
+    renderBuscador();
+    clearTimeout(buscadorTimer);
+    buscadorTimer = setTimeout(buscarPedidosRemotos, 300);
+  });
+  input.addEventListener("keydown", moverEnBuscador);
+  return dlg;
+}
+
+async function abrirBuscador() {
+  const dlg = $("#buscador") || crearBuscador();
+  if (dlg.open) return;
+  buscadorTexto = "";
+  buscadorRemotos = [];
+  dlg.querySelector("#buscador-input").value = "";
+  renderBuscador();
+  dlg.showModal();
+  dlg.querySelector("#buscador-input").focus();
+  if (!productosPorId.size && !productosBuscador) {
+    productosBuscador = [];
+    try { productosBuscador = (await api("/api/admin-productos")).productos || []; } catch {}
+    if (dlg.open) renderBuscador();
+  }
+}
+
+// La base busca por número o por email: con un nombre suelto no hace falta
+async function buscarPedidosRemotos() {
+  const q = buscadorTexto.trim();
+  if (q.length < 3 || /\s/.test(q)) return;
+  buscandoRemoto = true;
+  renderBuscador();
+  try {
+    const { pedidos } = await api(`/api/admin-pedidos?q=${encodeURIComponent(q.replace(/^#/, ""))}`);
+    if (buscadorTexto.trim() === q) buscadorRemotos = pedidos || [];
+  } catch {}
+  buscandoRemoto = false;
+  if ($("#buscador") && $("#buscador").open) renderBuscador();
+}
+
+function resultadosBuscador() {
+  const q = normalizarBusqueda(buscadorTexto);
+  if (!q) return [];
+  const digitos = q.replace(/\D/g, "");
+  const tiene = (...campos) => normalizarBusqueda(campos.filter(Boolean).join(" ")).includes(q);
+  const telCoincide = (tel) => digitos.length >= 6 && String(tel || "").replace(/\D/g, "").includes(digitos);
+
+  const vistos = new Set();
+  const pedidos = [];
+  for (const p of [...pedidosCache, ...buscadorRemotos]) {
+    if (vistos.has(p.id)) continue;
+    const e = p.envio || {};
+    const exacto = Boolean(digitos) && /^#?\d+$/.test(q) && Number(p.numero) === Number(digitos);
+    if (exacto || tiene(numeroDe(p), e.nombre, p.cliente_email) || telCoincide(e.telefono)) {
+      vistos.add(p.id);
+      pedidos.push({ p, exacto });
+    }
+  }
+  pedidos.sort((a, b) => b.exacto - a.exacto || new Date(b.p.creado) - new Date(a.p.creado));
+
+  const clientes = (clientesCache || []).filter((c) =>
+    tiene(c.nombre, c.empresa, c.email, c.instagram, c.ciudad) || telCoincide(c.telefono));
+
+  const listaProductos = productosPorId.size ? [...productosPorId.values()] : productosBuscador || [];
+  const productos = listaProductos.filter((x) => tiene(x.nombre, x.origen, x.region));
+
+  const etiquetaEtapa = (p) => {
+    const etapa = etapaDe(p);
+    return (ETAPAS[etapa] && ETAPAS[etapa].nombre) || (etapa === "carrito" ? "Sin pagar" : p.estado);
+  };
+  return [
+    { titulo: "Pedidos", items: pedidos.slice(0, 6).map(({ p }) => ({
+      tipo: "pedido", id: p.id, icono: "a-pedidos",
+      titulo: `${numeroDe(p)} · ${(p.envio && p.envio.nombre) || p.cliente_email || "Sin datos"}`,
+      sub: [formato.format(p.total || 0), etiquetaEtapa(p), new Date(p.creado).toLocaleDateString("es-AR", { day: "numeric", month: "short" })].join(" · "),
+    })) },
+    { titulo: "Clientes", items: clientes.slice(0, 5).map((c) => ({
+      tipo: "cliente", id: c.clave, icono: "a-clientes",
+      titulo: c.empresa ? `${c.empresa} · ${c.nombre}` : c.nombre || c.email || "Sin nombre",
+      sub: [c.email || c.telefono, c.cantidadPedidos ? `${c.cantidadPedidos} compra${c.cantidadPedidos === 1 ? "" : "s"}` : "Sin compras"].filter(Boolean).join(" · "),
+    })) },
+    { titulo: "Productos", items: productos.slice(0, 5).map((x) => ({
+      tipo: "producto", id: x.id, icono: "a-productos",
+      titulo: x.nombre,
+      sub: [`${x.stock ?? 0} en stock`, x.activo ? "Publicado" : "Oculto"].join(" · "),
+    })) },
+  ].filter((g) => g.items.length);
+}
+
+function renderBuscador() {
+  const lista = $("#buscador-lista");
+  if (!lista) return;
+  const q = buscadorTexto.trim();
+  if (!q) {
+    lista.innerHTML = `<p class="rapido__ayuda">Escribí un número de pedido, un nombre, un email, un teléfono o un café.<br><span>Atajo: <kbd>/</kbd> o <kbd>Ctrl</kbd> + <kbd>K</kbd> desde cualquier pantalla.</span></p>`;
+    return;
+  }
+  const grupos = resultadosBuscador();
+  if (!grupos.length) {
+    lista.innerHTML = `<p class="rapido__ayuda">${buscandoRemoto ? "Buscando en todos los pedidos…" : `Nada para “${escapar(q)}”.`}</p>`;
+    return;
+  }
+  let indice = 0;
+  lista.innerHTML = grupos.map((g) => `<div class="rapido__grupo">
+      <p class="rapido__titulo">${g.titulo}</p>
+      ${g.items.map((r) => `<button type="button" class="rapido__item${indice === 0 ? " activo" : ""}" role="option" data-resultado data-tipo="${r.tipo}" data-id="${escapar(r.id)}" data-indice="${indice++}">
+          <span class="rapido__ico"><svg class="ico" aria-hidden="true"><use href="#${r.icono}"/></svg></span>
+          <span class="rapido__texto"><strong>${escapar(r.titulo)}</strong><small>${escapar(r.sub)}</small></span>
+          <svg class="ico rapido__flecha" aria-hidden="true"><use href="#a-flecha"/></svg>
+        </button>`).join("")}
+    </div>`).join("") + (buscandoRemoto ? `<p class="rapido__ayuda rapido__ayuda--chica">Buscando también en pedidos viejos…</p>` : "");
+}
+
+function moverEnBuscador(e) {
+  const items = [...document.querySelectorAll("#buscador-lista [data-resultado]")];
+  if (!items.length) return;
+  let actual = items.findIndex((x) => x.classList.contains("activo"));
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    actual = (actual + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+    items.forEach((x, j) => x.classList.toggle("activo", j === actual));
+    items[actual].scrollIntoView({ block: "nearest" });
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    abrirResultado(items[Math.max(0, actual)]);
+  }
+}
+
+function abrirResultado(boton) {
+  const { tipo, id } = boton.dataset;
+  $("#buscador").close();
+  if (tipo === "pedido") {
+    const p = buscarPedido(id) || buscadorRemotos.find((x) => x.id === id);
+    if (p && !pedidosCache.some((x) => x.id === id)) pedidosExtra.set(id, p);
+    irA("pedidos");
+    abrirDetalle(id);
+  } else if (tipo === "cliente") {
+    irA("clientes");
+    abrirClienteDetalle(id);
+  } else if (tipo === "producto") {
+    irA("productos");
+    resaltarProducto(id);
+  }
+}
+
+// Productos puede estar cargando: espera la tarjeta (hasta 4 s) y la marca
+async function resaltarProducto(id) {
+  for (let i = 0; i < 40; i++) {
+    const fila = document.querySelector(`#productos-columnas [data-producto="${CSS.escape(id)}"]`);
+    if (fila) {
+      fila.scrollIntoView({ behavior: "smooth", block: "center" });
+      fila.classList.remove("fila--resaltada");
+      void fila.offsetWidth;
+      fila.classList.add("fila--resaltada");
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
+
+document.addEventListener("keydown", (e) => {
+  if ($("#panel").hidden) return;
+  const escribiendo = e.target.closest && e.target.closest("input, textarea, select, [contenteditable]");
+  if ((e.key === "k" || e.key === "K") && (e.metaKey || e.ctrlKey)) {
+    e.preventDefault();
+    abrirBuscador();
+  } else if (e.key === "/" && !escribiendo && !document.querySelector("dialog[open]")) {
+    e.preventDefault();
+    abrirBuscador();
+  }
+});
+
+$("#lista-preparar").addEventListener("click", abrirListaPreparar);
 
 // ===== Inicio =====
 // Lo que hay que hacer ahora (con link a donde se hace) y cómo vienen las
@@ -2323,12 +2855,78 @@ function selectorPerfil(p, clave, etiqueta) {
   return `<label class="pm__campo">${etiqueta}<select data-ed="${clave}">${opciones.join("")}</select></label>`;
 }
 
+// ===== Vista previa del producto =====
+// La tarjeta como se ve en la tienda, con lo que se va escribiendo en el
+// editor: nombre, origen, SCA, notas, perfil de sabor, foto y precio.
+// Misma regla que la tienda para separar notas (separarNotas, supabase.js)
+function notasDeTexto(texto) {
+  const limpio = String(texto || "").trim();
+  if (!limpio) return [];
+  return limpio
+    .split(limpio.includes(";") ? ";" : ",")
+    .map((n) => n.trim())
+    .filter((n) => /[\p{L}\p{N}]/u.test(n))
+    .map((n) => n.charAt(0).toUpperCase() + n.slice(1));
+}
+
+function tarjetaVistaPrevia(d, imagen) {
+  const esCafe = d.tipo !== "simple";
+  const notas = notasDeTexto(d.notas);
+  const perfil = ["perfil_dulzor", "perfil_acidez", "perfil_cuerpo"].map((k) => Number(d[k]));
+  const conPerfil = perfil.every((n) => Number.isInteger(n) && n >= 1 && n <= 5);
+  const precio = (preciosCache.find((x) => x.id === d.id) || {}).precio;
+  return `<div class="vp-card">
+      <div class="vp-card__img">
+        ${imagen ? `<img src="${escapar(imagen)}" alt="">` : `<span class="vp-card__sin-foto"><svg class="ico" aria-hidden="true"><use href="#a-foto"/></svg>Sin foto</span>`}
+        ${d.origen ? `<span class="vp-card__origen">${escapar(d.origen)}</span>` : ""}
+      </div>
+      <div class="vp-card__cuerpo">
+        <div class="vp-card__titulo">
+          <strong>${escapar(d.nombre || "Sin nombre")}</strong>
+          ${d.sca ? `<span class="vp-card__sca">SCA ${escapar(d.sca)}</span>` : ""}
+        </div>
+        ${notas.length
+          ? `<p class="vp-card__notas">${notas.map(escapar).join(" · ")}</p>`
+          : esCafe ? `<p class="vp-card__falta">Sin notas de sabor</p>` : ""}
+        ${conPerfil ? `<dl class="vp-perfil">${["Dulzor", "Acidez", "Cuerpo"].map((et, i) => `<div><dt>${et}</dt><dd aria-label="${et}: ${perfil[i]} de 5">${Array.from({ length: 5 }, (_, j) => `<i${j < perfil[i] ? ' class="lleno"' : ""}></i>`).join("")}</dd></div>`).join("")}</dl>` : ""}
+        ${precio ? `<p class="vp-card__precio"><b>${formato.format(precio)}</b>${esCafe ? " la taza" : ""}<small>${formato.format(precioTransferencia(precio))} con transferencia</small></p>` : ""}
+      </div>
+    </div>`;
+}
+
+function refrescarVistaPrevia(form) {
+  const caja = form.querySelector("[data-vista-previa-tarjeta]");
+  if (!caja) return;
+  const base = productosPorId.get(form.dataset.editor) || {};
+  const datos = { ...base };
+  form.querySelectorAll("[data-ed]").forEach((c) => { datos[c.dataset.ed] = c.value; });
+  const miniatura = form.querySelector("[data-ed-thumb]");
+  const imagen = miniatura && !miniatura.hidden && miniatura.getAttribute("src") ? miniatura.src : base.imagen;
+  caja.innerHTML = tarjetaVistaPrevia(datos, imagen);
+}
+
+// El precio sale de Precios: si todavía no se abrió, se trae una vez
+let preciosVistaPrevia = null;
+function asegurarPreciosVistaPrevia() {
+  if (preciosCache.length || preciosVistaPrevia) return;
+  preciosVistaPrevia = api("/api/admin-precios")
+    .then((d) => {
+      if (!preciosCache.length) preciosCache = d.productos || [];
+      document.querySelectorAll("#productos-columnas [data-editor]").forEach(refrescarVistaPrevia);
+    })
+    .catch(() => { preciosVistaPrevia = null; });
+}
+
 function formularioDatosProducto(p) {
   const campo = (clave, etiqueta, max) => `<label class="pm__campo">${etiqueta}
       <input data-ed="${clave}" maxlength="${max}" value="${escapar(p[clave])}"></label>`;
   // Las tazas y otros no llevan los datos del café
   const llevaDatosDeCafe = p.tipo !== "simple" || p.categoria === "cafe_bolsa";
   return `<form class="cupon-form fila__editor" data-editor="${escapar(p.id)}">
+      <div class="vista-previa">
+        <p class="vista-previa__titulo">Así se ve en la tienda</p>
+        <div data-vista-previa-tarjeta>${tarjetaVistaPrevia(p, p.imagen)}</div>
+      </div>
       <label class="pm__campo">Nombre
         <input data-ed="nombre" maxlength="60" required value="${escapar(p.nombre)}"></label>
       ${llevaDatosDeCafe ? `<div class="fila__editor-grilla">
@@ -2405,6 +3003,8 @@ async function cargarProductos() {
 }
 
 $("#productos-columnas").addEventListener("input", (e) => {
+  const editor = e.target.closest("[data-editor]");
+  if (editor) return refrescarVistaPrevia(editor);
   const gramosInput = e.target.closest("[data-gramos]");
   if (gramosInput) {
     const fila = gramosInput.closest(".fila");
@@ -2448,6 +3048,7 @@ $("#productos-columnas").addEventListener("change", async (e) => {
     const miniatura = form.querySelector("[data-ed-thumb]");
     miniatura.src = URL.createObjectURL(foto.files[0]);
     miniatura.hidden = false;
+    refrescarVistaPrevia(form);
     return;
   }
 
@@ -2466,6 +3067,7 @@ $("#productos-columnas").addEventListener("change", async (e) => {
     miniatura.src = URL.createObjectURL(blob);
     miniatura.hidden = false;
     miniatura.classList.add("prod-thumb--grande");
+    refrescarVistaPrevia(form);
     aviso.textContent = "✅ Foto lista. Revisala y tocá «Guardar cambios» para publicarla.";
   } catch (err) {
     aviso.textContent = `⚠️ ${err.message}`;
@@ -2517,7 +3119,10 @@ $("#productos-columnas").addEventListener("click", async (e) => {
     const fila = (editar || cerrar).closest(".fila");
     const abierto = fila.querySelector("[data-editor]");
     if (abierto) abierto.remove();
-    else fila.insertAdjacentHTML("beforeend", formularioDatosProducto(productosPorId.get(editar.dataset.productoEditar)));
+    else {
+      fila.insertAdjacentHTML("beforeend", formularioDatosProducto(productosPorId.get(editar.dataset.productoEditar)));
+      asegurarPreciosVistaPrevia();
+    }
     fila.classList.toggle("fila--editando", !abierto);
     return;
   }
@@ -5222,6 +5827,7 @@ function abrirPanel() {
     .then((d) => { resenasCache = Array.isArray(d.resenas) ? d.resenas : []; marcarResenasNuevas(); })
     .catch(() => {});
   cargarClientes({ silencioso: true });
+  empezarRevisionPedidos();
   // reiniciar el estado "cargado" de las tabs y abrir donde se estaba (o Inicio)
   Object.values(TABS).forEach((t) => (t.cargado = false));
   irA(location.hash.slice(1) || "inicio", { historial: false });

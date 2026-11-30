@@ -88,6 +88,9 @@
         <symbol id="a-editar" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></symbol>
         <symbol id="a-menos" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
         <symbol id="a-foto" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></symbol>
+        <symbol id="a-buscar" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+        <symbol id="a-imprimir" viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 18H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v7H7z"/></symbol>
+        <symbol id="a-lista" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/></symbol>
         <symbol id="a-clientes" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14a4.5 4.5 0 0 1 4.5 4.5V20"/></symbol>
       </svg>
 
@@ -96,12 +99,14 @@
            ocasional (Cupones, Reseñas, Ajustes) en "Más" en el celular. -->
       <aside class="nav" id="nav">
         <div class="nav__marca"><img src="/img/icon-admin-512.png?v=1" alt="" width="34" height="34"><span>Merla <b>Admin</b></span></div>
+        <button class="nav__buscar" id="nav-buscar" type="button" title="Buscar pedidos, clientes y productos"><svg><use href="#a-buscar"/></svg><span>Buscar</span><kbd>/</kbd></button>
         <button class="nav__item" data-ir="inicio"><svg><use href="#a-inicio"/></svg><span>Inicio</span></button>
         <button class="nav__item" data-ir="pedidos"><svg><use href="#a-pedidos"/></svg><span>Pedidos</span><b class="nav__badge" id="badge-pedidos" hidden></b></button>
         <button class="nav__item" data-ir="productos"><svg><use href="#a-productos"/></svg><span>Productos</span><b class="nav__badge" id="badge-productos" hidden></b></button>
         <button class="nav__item" data-ir="insights"><svg><use href="#a-insights"/></svg><span>Insights</span></button>
         <button class="nav__item nav__item--mas" id="nav-mas" aria-expanded="false"><svg><use href="#a-mas"/></svg><span>Más</span><b class="nav__badge nav__badge--punto" id="badge-mas" hidden></b></button>
         <div class="nav__secundarios" id="nav-secundarios">
+          <button class="nav__item nav__solo-celu" data-buscar type="button"><svg><use href="#a-buscar"/></svg><span>Buscar</span></button>
           <button class="nav__item" data-ir="clientes"><svg><use href="#a-clientes"/></svg><span>Clientes</span><b class="nav__badge" id="badge-clientes" hidden></b></button>
           <button class="nav__item" data-ir="presupuestos"><svg><use href="#a-presupuesto"/></svg><span>Presupuestos</span></button>
           <button class="nav__item" data-ir="cupones"><svg><use href="#a-cupones"/></svg><span>Cupones</span></button>
@@ -228,6 +233,7 @@
               <option value="mayorista">Mayorista</option>
               <option value="directa">Venta directa</option>
             </select>
+            <button id="lista-preparar" class="p-btn p-sec" type="button" hidden><svg class="ico"><use href="#a-lista"/></svg>Lista para preparar</button>
           </div>
           <p class="panel__hint" id="etapa-ayuda"></p>
           <p class="mensaje" id="panel-message"></p>

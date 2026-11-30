@@ -132,10 +132,29 @@ una regla de precio/punto, va acá y aplica en ambos lados a la vez.
   pedido es un renglón con su próximo paso; el detalle (`tarjetaPedido`) se abre
   en un panel y comparte los handlers (`manejarAccionPedido`). "Marcar enviado"
   (`abrirDespacho`) guarda código + estado en un solo PATCH y después manda el
-  mail de despacho.
+  mail de despacho. El detalle trae `bloqueContacto` (datos que se copian de un
+  toque y mensajes de WhatsApp según la etapa, `mensajesPedido`) y "Por
+  preparar" tiene la hoja imprimible `abrirListaPreparar` (unidades reales con
+  `unidadesDeItem`: un pack x5 son 5).
+- **Pedidos nuevos sin recargar** (`revisarPedidosNuevos`, `admin.js`): con el
+  panel a la vista, cada minuto vuelve a pedir `admin-pedidos` y avisa los que
+  entraron (o los carritos que se cobraron), con "(N)" en el título de la
+  pestaña. No repinta si hay un detalle o diálogo abierto (`panelOcupado`): la
+  lista se pone al día al cerrarlo.
+- **Buscador rápido** (`abrirBuscador`, "/" o Ctrl/⌘+K, "Buscar" del menú):
+  busca en los pedidos ya cargados, clientes y productos, y por número o email
+  también en la base. El diálogo usa la clase `rapido` (`.buscador` es el
+  buscador de la lista de Pedidos: no reusar ese nombre).
 - **Insights** (`admin.js`) calcula todo sobre los **últimos 200 pedidos** que
   trae `admin-pedidos`. Un rango de fechas más viejo que esa ventana queda
   incompleto. Si el volumen crece, mover el cálculo a una vista/endpoint de Supabase.
+  El gráfico de tendencia va por día (últimos 14, con los días sin ventas),
+  semana o mes, y "Más vendidos" agrupa por café (todas sus presentaciones).
+- **Vista previa del producto** (`tarjetaVistaPrevia`, editor de Productos):
+  arma la tarjeta como la ve la tienda con lo que se va escribiendo. Usa los
+  tokens `--tienda-*` de `admin.css` (la tienda es siempre clara) y separa las
+  notas con la misma regla que `separarNotas` (`backend/lib/supabase.js`): por
+  ";" o, si no hay ninguno, por comas. Si cambiás una, cambiá la otra.
 - **Pedidos cargados a mano** (`/admin → + Nuevo pedido`, canales en
   `ORIGENES_MANUALES`): el precio lo fija el admin, no el motor, y suman puntos
   solo si tienen email. Los descuentos son opcionales (`calcularDescuentosManual`). El cron no los borra ni les manda recordatorio aunque estén pendientes.
