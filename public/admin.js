@@ -5,7 +5,21 @@ const formato = new Intl.NumberFormat("es-AR", { style: "currency", currency: "A
 function escapar(v) {
   return String(v || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]));
 }
-function token() { return sessionStorage.getItem(TOKEN_KEY) || ""; }
+// La clave vive en sessionStorage (se borra al cerrar el navegador) o, si se
+// tildó "Mantener la sesión iniciada", en localStorage. En el iPhone el panel
+// agregado a inicio pierde sessionStorage cada vez que se cierra la app.
+const RECORDAR_KEY = "merla-admin-recordar";
+function leerAlmacen(almacen, clave) { try { return almacen.getItem(clave); } catch { return null; } }
+function token() { return leerAlmacen(localStorage, TOKEN_KEY) || leerAlmacen(sessionStorage, TOKEN_KEY) || ""; }
+function borrarToken() {
+  try { localStorage.removeItem(TOKEN_KEY); } catch {}
+  try { sessionStorage.removeItem(TOKEN_KEY); } catch {}
+}
+function guardarToken(valor, recordar) {
+  borrarToken();
+  try { (recordar ? localStorage : sessionStorage).setItem(TOKEN_KEY, valor); } catch {}
+  try { localStorage.setItem(RECORDAR_KEY, recordar ? "1" : "0"); } catch {}
+}
 function mensaje(id, texto = "", ok = false) {
   const el = $(id);
   el.textContent = texto;
@@ -18,6 +32,10 @@ async function api(url, opciones = {}) {
     headers: { "Content-Type": "application/json", "X-Admin-Token": token(), ...(opciones.headers || {}) },
   });
   const data = await res.json().catch(() => ({}));
+  // Clave vieja o cambiada (por ejemplo, una sesión guardada): volver al login
+  if (res.status === 401 && !$("#panel").hidden) {
+    cerrarSesion("Tu sesión venció o la clave cambió. Entrá de nuevo.");
+  }
   if (!res.ok) throw new Error(data.error || "No se pudo completar la operación");
   return data;
 }
@@ -403,7 +421,6 @@ async function cargarPedidos() {
     if (busqueda) await buscarPedidos(); // una acción no tiene que borrar la búsqueda
   } catch (err) {
     mensaje("#panel-message", `⚠️ ${err.message}`);
-    if (/autorizado/i.test(err.message)) cerrarSesion();
   }
 }
 
@@ -431,7 +448,6 @@ async function buscarPedidos() {
       : `Sin resultados para “${texto}”`, pedidos.length > 0);
   } catch (err) {
     mensaje("#panel-message", `⚠️ ${err.message}`);
-    if (/autorizado/i.test(err.message)) cerrarSesion();
   }
 }
 
@@ -1920,7 +1936,7 @@ $("#nav").addEventListener("click", (e) => {
     $("#nav-mas").setAttribute("aria-expanded", String(abierta));
     return;
   }
-  if (e.target.closest("#nav-salir")) return cerrarSesion();
+  if (e.target.closest("#nav-salir")) return cerrarSesion("");
   const b = e.target.closest("[data-ir]");
   if (b) irA(b.dataset.ir);
 });
@@ -4982,27 +4998,51 @@ function abrirPanel() {
   irA(location.hash.slice(1) || "inicio", { historial: false });
 }
 
-function cerrarSesion() {
-  sessionStorage.removeItem(TOKEN_KEY);
+function cerrarSesion(aviso = "") {
+  borrarToken();
   $("#login").hidden = false;
   $("#panel").hidden = true;
   $("#logout").hidden = true;
   document.querySelector(".admin").classList.remove("admin--dentro");
   $("#token").value = "";
+  mensaje("#login-message", aviso ? `⚠️ ${aviso}` : "");
 }
+
+// "Mantener la sesión iniciada": recuerda la última elección; la primera vez
+// viene tildado en el panel instalado en la pantalla de inicio.
+const enPantallaDeInicio = navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches;
+const recordarGuardado = leerAlmacen(localStorage, RECORDAR_KEY);
+$("#recordar").checked = recordarGuardado ? recordarGuardado === "1" : enPantallaDeInicio;
+
+$("#token-ver").addEventListener("click", () => {
+  const input = $("#token");
+  const ver = input.type === "password";
+  input.type = ver ? "text" : "password";
+  $("#token-ver").setAttribute("aria-pressed", String(ver));
+  $("#token-ver").setAttribute("aria-label", ver ? "Ocultar la clave" : "Mostrar la clave");
+  input.focus();
+});
 
 $("#login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  sessionStorage.setItem(TOKEN_KEY, $("#token").value);
+  const boton = $("#login-entrar");
+  guardarToken($("#token").value.trim(), $("#recordar").checked);
+  cargando(boton, true);
   try {
     await api("/api/admin-pedidos");
     mensaje("#login-message", "");
+    $("#token").type = "password";
+    $("#token-ver").setAttribute("aria-pressed", "false");
     abrirPanel();
   } catch (err) {
-    sessionStorage.removeItem(TOKEN_KEY);
-    mensaje("#login-message", `⚠️ ${err.message}`);
+    borrarToken();
+    mensaje("#login-message", `⚠️ ${/autorizado/i.test(err.message) ? "Clave incorrecta" : err.message}`);
+    $("#token").select();
+  } finally {
+    cargando(boton, false);
   }
 });
 
-$("#logout").addEventListener("click", cerrarSesion);
+$("#logout").addEventListener("click", () => cerrarSesion());
 if (token()) abrirPanel();
+else $("#token").focus();

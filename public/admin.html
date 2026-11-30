@@ -30,13 +30,28 @@
     </header>
 
     <section class="login" id="login">
-      <h2>Acceso privado</h2>
-      <p>Ingresá la clave de administración configurada en Cloudflare.</p>
-      <form id="login-form">
-        <input id="token" type="password" autocomplete="current-password" placeholder="Clave de administración" required>
-        <button>Entrar</button>
-      </form>
-      <p class="mensaje" id="login-message"></p>
+      <div class="login__caja">
+        <img class="login__logo" src="/img/icon-admin-512.png?v=1" alt="" width="64" height="64">
+        <p class="admin__eyebrow">Merla Coffee</p>
+        <h2>Panel de administración</h2>
+        <p class="login__texto">Ingresá la clave de administración.</p>
+        <form id="login-form">
+          <label class="login__campo">
+            <span class="visually-hidden">Clave de administración</span>
+            <input id="token" type="password" autocomplete="current-password" placeholder="Clave de administración" required>
+            <button type="button" class="login__ojo" id="token-ver" aria-label="Mostrar la clave" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="login__ojo-tachado" d="M4 4l16 16"/></svg>
+            </button>
+          </label>
+          <label class="login__recordar">
+            <input type="checkbox" id="recordar">
+            <span>Mantener la sesión iniciada en este dispositivo</span>
+          </label>
+          <button class="p-btn p-pri login__entrar" id="login-entrar">Entrar</button>
+        </form>
+        <p class="mensaje" id="login-message" role="alert"></p>
+        <p class="login__nota">No lo tildes en una compu compartida. Para salir, usá «Cerrar sesión» en el menú.</p>
+      </div>
     </section>
 
     <section id="panel" hidden>

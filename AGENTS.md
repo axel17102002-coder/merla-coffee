@@ -69,8 +69,10 @@ una regla de precio/punto, va acá y aplica en ambos lados a la vez.
 ## Convenciones
 
 - **Auth de admin**: header `X-Admin-Token` comparado con `ADMIN_TOKEN` por
-  `timingSafeEqual`. El front lo guarda en `sessionStorage` y lo manda en cada
-  `fetch` (ver `api()` en `admin.js`). No hay sesiones ni cookies.
+  `timingSafeEqual`. El front lo guarda en `sessionStorage` (o en `localStorage`
+  si se tilda "Mantener la sesión iniciada": `guardarToken`) y lo manda en cada
+  `fetch` (ver `api()` en `admin.js`); un 401 con el panel abierto vuelve al
+  login. No hay sesiones ni cookies.
 - **Front sin framework**: vanilla JS con un helper `$ = (s) => document.querySelector(s)`,
   render por `innerHTML` con plantillas, y **siempre `escapar()` los datos del
   usuario** antes de meterlos en HTML.
