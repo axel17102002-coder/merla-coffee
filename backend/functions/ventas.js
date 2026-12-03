@@ -1,11 +1,12 @@
 // GET /api/ventas?desde=AAAA-MM-DD → { moneda, desde, completo, ventas: [...] }
 // Solo lectura: los pedidos aprobados desde esa fecha (por defecto, el último
-// mes), con la comisión de Mercado Pago y lo que costó el envío, para que una
+// mes), con la comisión de Mercado Pago, lo que costó el envío y lo que costó
+// lo vendido, para que una
 // app de finanzas los anote sola. Pide `Authorization: Bearer <VENTAS_TOKEN>`;
 // sin VENTAS_TOKEN está apagada. No sirve para cambiar nada.
 
 const crypto = require("node:crypto");
-const { sb } = require("../lib/supabase.js");
+const { sb, obtenerCatalogo } = require("../lib/supabase.js");
 const { obtenerCostos } = require("../lib/costos.js");
 const { ventaDePedido } = require("../lib/ventas.js");
 
@@ -29,7 +30,9 @@ exports.handler = async (event) => {
     ? pedida
     : new Date(Date.now() - 31 * 24 * 3600 * 1000).toISOString().slice(0, 10);
   try {
-    const { cfg } = await obtenerCostos();
+    // El catálogo, para el costo de hoy de los pedidos viejos sin costo
+    // congelado. Si falla, esos pedidos salen con el costo incompleto.
+    const [{ cfg }, productos] = await Promise.all([obtenerCostos(), obtenerCatalogo().catch(() => null)]);
     const ventas = [];
     // Supabase devuelve hasta 1000 filas por pedido: de a páginas.
     for (let offset = 0; ; offset += 1000) {
@@ -37,7 +40,7 @@ exports.handler = async (event) => {
         "pedidos?select=id,numero,creado,total,origen,metodo_pago,mp_metodo,envio,envio_costo,envio_costo_real,items" +
           `&estado=eq.aprobado&creado=gte.${desde}&order=creado.asc,id.asc&limit=1000&offset=${offset}`
       );
-      for (const pedido of pagina) ventas.push(ventaDePedido(pedido, cfg));
+      for (const pedido of pagina) ventas.push(ventaDePedido(pedido, cfg, productos));
       if (pagina.length < 1000) break;
     }
     return responder(200, { moneda: "ARS", desde, completo: true, ventas });

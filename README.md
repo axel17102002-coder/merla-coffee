@@ -153,16 +153,18 @@ Lo que la web ya trae para vincularla con **Google Merchant Center** y **Meta (F
 
 ## Ventas para una app de finanzas
 
-`GET /api/ventas?desde=AAAA-MM-DD` devuelve los pedidos **aprobados** desde esa fecha (sin `desde`, el último mes) para que una app de finanzas, como Fino, los anote sola como ingresos del negocio:
+`GET /api/ventas?desde=AAAA-MM-DD` devuelve los pedidos **aprobados** desde esa fecha (sin `desde`, el último mes) para que una app de finanzas, como Fino, los anote sola como ingresos del negocio, con lo que costó venderlos:
 
 ```json
 { "moneda": "ARS", "desde": "2026-12-01", "completo": true,
   "ventas": [{ "id": "…", "numero": 42, "fecha": "2026-12-01T15:00:00Z", "total": 25000,
-               "canal": "Mercado Pago", "comision": 2000, "envio": 3500, "detalle": "2× Café…" }] }
+               "canal": "Mercado Pago", "comision": 2000, "envio": 3500,
+               "costo": 7500, "costoCompleto": true, "detalle": "2× Café…" }] }
 ```
 
 - `comision`: lo que se lleva Mercado Pago, con los % de **Costos** (0 si no se cobró por MP).
 - `envio`: lo que salió el envío (el costo real si está cargado, si no lo que se cobró; 0 si retiró).
+- `costo`: lo que costó lo vendido (café, insumos, mercadería), la misma cuenta que el costo de cada pedido en el panel, sin la comisión. `costoCompleto` es `false` si algún producto no tiene costo cargado.
 - Es **solo lectura** y pide su propia clave, no la de administración: `Authorization: Bearer <VENTAS_TOKEN>`. Cargá `VENTAS_TOKEN` como **Secret** en Cloudflare con la clave que genera la app (sin el secreto, la dirección responde 503). Para cortarle el acceso, cambiala o borrala.
 
 ## Envío (Zipnova y/o Andreani)

@@ -270,7 +270,10 @@ una regla de precio/punto, va acá y aplica en ambos lados a la vez.
   `cliente_interacciones`. Migración: `migracion-crm.sql`.
 - **Ventas para finanzas** (`backend/lib/ventas.js`, `/api/ventas`): solo
   lectura de los pedidos aprobados desde `?desde=`, con `comision` (de
-  `comisionMpDe`) y `envio` (`envio_costo_real ?? envio_costo`, 0 con retiro).
+  `comisionMpDe`), `envio` (`envio_costo_real ?? envio_costo`, 0 con retiro) y
+  `costo` de lo vendido (`costoDePedido`: `costo_linea` de cada item o, si un
+  pedido viejo no lo tiene, `costoDeLinea` con el catálogo de hoy; misma cuenta
+  que `contribucionPedido` del panel; `costoCompleto: false` si falta alguno).
   Auth propia: `Authorization: Bearer <VENTAS_TOKEN>` por `timingSafeEqual`,
   nunca `X-Admin-Token` (a una app externa no se le da la clave de admin); sin
   el secreto responde 503. Pagina de a 1000. Tests: `test/ventas.test.js`.
