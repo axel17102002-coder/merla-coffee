@@ -1302,6 +1302,7 @@ function renderInsights() {
 
   renderPulso(i, prev);
   renderTendencia(i.aprobados);
+  renderCaja(i);
   renderVisitas(i, prev);
   renderCarritos();
   renderClientes(i);
@@ -2460,6 +2461,7 @@ const DESTINOS = {
   cupones: { seccion: "gestion", tab: "tab-cupones", titulo: "Cupones" },
   resenas: { seccion: "gestion", tab: "tab-resenas", titulo: "Reseñas" },
   presupuestos: { seccion: "gestion", tab: "tab-presupuestos", titulo: "Presupuestos" },
+  gastos: { seccion: "gestion", tab: "tab-gastos", titulo: "Gastos" },
   ajustes: { seccion: "gestion", titulo: "Ajustes", ajustes: true },
 };
 const TABS_AJUSTES = ["tab-precios", "tab-envio", "tab-mercadopago", "tab-avisos"];
@@ -2476,7 +2478,7 @@ function irA(destino, { historial = true } = {}) {
     b.classList.toggle("nav__item--activo", b.dataset.ir === destino);
     if (b.dataset.ir === destino) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   });
-  $("#nav-mas").classList.toggle("nav__item--activo", ["clientes", "cupones", "resenas", "presupuestos", "ajustes"].includes(destino));
+  $("#nav-mas").classList.toggle("nav__item--activo", ["clientes", "cupones", "resenas", "presupuestos", "gastos", "ajustes"].includes(destino));
   cerrarMenuMas();
   if (d.seccion === "gestion") {
     $("#gestion-titulo").textContent = d.titulo;
@@ -5927,6 +5929,7 @@ const TABS = {
   "tab-avisos": { vista: "vista-avisos", cargar: cargarAvisos, cargado: false },
   "tab-presupuestos": { vista: "vista-presupuestos", cargar: cargarPresupuestos, cargado: false },
   "tab-clientes": { vista: "vista-clientes", cargar: cargarClientes, cargado: false },
+  "tab-gastos": { vista: "vista-gastos", cargar: cargarGastos, cargado: false },
 };
 
 // Marca (o desmarca) todas las pestañas de un grupo de una vez
@@ -5954,6 +5957,176 @@ function activarTab(tabId) {
 }
 
 Object.keys(TABS).forEach((id) => $("#" + id).addEventListener("click", () => activarTab(id)));
+
+// ===== Gastos =====
+// Lo que se paga para el negocio. Insights los resta de lo cobrado (caja del
+// período). OJO: no es la "contribución" (que ya descuenta el costo de lo
+// vendido): son dos miradas distintas y no se suman.
+const CATEGORIAS_GASTO = [
+  ["materia_prima", "Café (materia prima)"],
+  ["insumos", "Sobres, cajas y packaging"],
+  ["envios", "Envíos y correo"],
+  ["publicidad", "Publicidad"],
+  ["servicios", "Servicios y apps"],
+  ["otros", "Otros"],
+];
+const nombreCategoriaGasto = (c) => (CATEGORIAS_GASTO.find(([k]) => k === c) || [c, c])[1];
+let gastosCache = null;     // null = todavía no se cargaron
+let gastosFaltaMigracion = false;
+
+async function cargarGastos() {
+  if (!gastosCache) esqueletoSiVacio("#gastos-lista", 4, "baja");
+  try {
+    const { gastos } = await api("/api/admin-gastos");
+    gastosCache = gastos || [];
+    gastosFaltaMigracion = false;
+  } catch (err) {
+    gastosCache = [];
+    gastosFaltaMigracion = /migracion-gastos/.test(err.message);
+    if (!gastosFaltaMigracion) avisar(err.message, { tipo: "error" });
+  }
+  renderGastos();
+  if (destinoActual === "insights") renderInsights();
+}
+
+function renderGastos() {
+  if (!$("#gastos-lista")) return;
+  const lista = gastosCache || [];
+  if (gastosFaltaMigracion) {
+    $("#gastos-resumen").innerHTML = "";
+    $("#gastos-lista").innerHTML = estadoVacio({ icono: "a-alerta", titulo: "Falta un paso en la base", texto: "Corré supabase/migracion-gastos.sql en Supabase (SQL Editor) y recargá el panel." });
+    return;
+  }
+  // Resumen del mes actual por categoría
+  const mes = new Date().toISOString().slice(0, 7);
+  const delMes = lista.filter((g) => String(g.fecha).startsWith(mes));
+  const totalMes = delMes.reduce((t, g) => t + Number(g.monto), 0);
+  const porCat = {};
+  for (const g of delMes) porCat[g.categoria] = (porCat[g.categoria] || 0) + Number(g.monto);
+  $("#gastos-resumen").innerHTML = lista.length ? `<div class="gastos-resumen__total">
+      <small>Gastado este mes</small><strong>${formato.format(Math.round(totalMes))}</strong>
+    </div>
+    <div class="gastos-resumen__cats">${Object.entries(porCat).sort((a, b) => b[1] - a[1]).map(([c, v]) =>
+      `<span class="gasto-chip">${escapar(nombreCategoriaGasto(c))} <b>${formato.format(Math.round(v))}</b></span>`).join("") || `<span class="gasto-chip">Sin gastos este mes</span>`}</div>` : "";
+  if (!lista.length) {
+    $("#gastos-lista").innerHTML = estadoVacio({ icono: "a-billete", titulo: "Todavía no anotaste gastos", texto: "Cargá la última compra de café o de insumos para empezar." });
+    return;
+  }
+  // Agrupados por mes, del más nuevo al más viejo
+  const meses = new Map();
+  for (const g of lista) {
+    const clave = String(g.fecha).slice(0, 7);
+    if (!meses.has(clave)) meses.set(clave, []);
+    meses.get(clave).push(g);
+  }
+  $("#gastos-lista").innerHTML = [...meses].map(([clave, gs]) => {
+    const [a, m] = clave.split("-").map(Number);
+    const titulo = new Date(a, m - 1, 1).toLocaleDateString("es-AR", { month: "long", year: "numeric" });
+    const total = gs.reduce((t, g) => t + Number(g.monto), 0);
+    return `<section class="gastos-mes">
+        <h4 class="gastos-mes__titulo"><span>${escapar(titulo)}</span><b>${formato.format(Math.round(total))}</b></h4>
+        ${gs.map((g) => `<div class="gasto">
+            <span class="gasto__fecha">${escapar(new Date(`${g.fecha}T12:00:00`).toLocaleDateString("es-AR", { day: "numeric", month: "short" }))}</span>
+            <span class="gasto__texto"><strong>${escapar(g.concepto)}</strong><small>${escapar(nombreCategoriaGasto(g.categoria))}${g.notas ? ` · ${escapar(g.notas)}` : ""}</small></span>
+            <b class="gasto__monto">${formato.format(Number(g.monto))}</b>
+            <button type="button" class="icono-btn gasto__borrar" data-gasto-borrar="${escapar(g.id)}" aria-label="Borrar gasto" title="Borrar"><svg class="ico"><use href="#a-tacho"/></svg></button>
+          </div>`).join("")}
+      </section>`;
+  }).join("");
+}
+
+$("#gasto-categoria").innerHTML = CATEGORIAS_GASTO.map(([k, t]) => `<option value="${k}">${t}</option>`).join("");
+const hoyLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+$("#gasto-fecha").value = hoyLocal();
+
+$("#gasto-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const boton = $("#gasto-form").querySelector("button[type=submit]");
+  cargando(boton, true);
+  try {
+    const { gasto } = await api("/api/admin-gastos", {
+      method: "POST",
+      body: JSON.stringify({
+        fecha: $("#gasto-fecha").value,
+        monto: $("#gasto-monto").value,
+        categoria: $("#gasto-categoria").value,
+        concepto: $("#gasto-concepto").value,
+        notas: $("#gasto-notas").value,
+      }),
+    });
+    gastosCache = [gasto, ...(gastosCache || [])].sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+    renderGastos();
+    ["#gasto-monto", "#gasto-concepto", "#gasto-notas"].forEach((s) => { $(s).value = ""; });
+    avisar(`Gasto de ${formato.format(Number(gasto.monto))} anotado`);
+    $("#gasto-monto").focus();
+  } catch (err) {
+    avisar(err.message, { tipo: "error" });
+  } finally {
+    cargando(boton, false);
+  }
+});
+
+$("#gastos-lista").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-gasto-borrar]");
+  if (!b) return;
+  const g = (gastosCache || []).find((x) => x.id === b.dataset.gastoBorrar);
+  if (!g || !await confirmar(`¿Borrar el gasto «${g.concepto}» de ${formato.format(Number(g.monto))}?`)) return;
+  try {
+    await api(`/api/admin-gastos?id=${encodeURIComponent(g.id)}`, { method: "DELETE" });
+    gastosCache = gastosCache.filter((x) => x.id !== g.id);
+    renderGastos();
+    avisar("Gasto borrado");
+  } catch (err) {
+    avisar(err.message, { tipo: "error" });
+  }
+});
+
+// Insights → Caja del período: lo cobrado menos lo gastado, con el mismo
+// filtro de rango. Los gastos se traen la primera vez que hace falta.
+function gastosEnRango() {
+  const desde = inicioDeRango(insightsRango);
+  const desdeTexto = desde ? `${desde.getFullYear()}-${String(desde.getMonth() + 1).padStart(2, "0")}-${String(desde.getDate()).padStart(2, "0")}` : "";
+  return (gastosCache || []).filter((g) => !desdeTexto || String(g.fecha) >= desdeTexto);
+}
+
+function renderCaja(i) {
+  const caja = $("#stats-caja");
+  if (!caja) return;
+  if (gastosCache === null) {
+    caja.innerHTML = `<h3 class="stats-panel__titulo">Caja del período</h3>${esqueleto(2, "baja")}`;
+    cargarGastos();
+    return;
+  }
+  if (gastosFaltaMigracion) {
+    caja.innerHTML = `<h3 class="stats-panel__titulo">Caja del período</h3><p class="stats-panel__sub">Para ver lo cobrado menos lo gastado, corré supabase/migracion-gastos.sql en Supabase.</p>`;
+    return;
+  }
+  const gastos = gastosEnRango();
+  const gastado = gastos.reduce((t, g) => t + Number(g.monto), 0);
+  const cobrado = i.facturacion;
+  const resultado = cobrado - gastado;
+  const porCat = {};
+  for (const g of gastos) porCat[g.categoria] = (porCat[g.categoria] || 0) + Number(g.monto);
+  const cats = Object.entries(porCat).sort((a, b) => b[1] - a[1]);
+  const max = Math.max(1, ...cats.map(([, v]) => v));
+  caja.innerHTML = `<div class="stats-panel__head"><div>
+        <h3 class="stats-panel__titulo">Caja del período</h3>
+        <p class="stats-panel__sub">Lo que cobraste menos lo que anotaste en Gastos. No es la contribución: esa ya descuenta el costo de lo vendido.</p>
+      </div><button type="button" class="p-btn p-sec p-sm" data-ir-gastos>Anotar gasto</button></div>
+    <div class="caja">
+      <div class="caja__dato"><small>Cobrado</small><strong>${formato.format(Math.round(cobrado))}</strong></div>
+      <span class="caja__signo" aria-hidden="true">−</span>
+      <div class="caja__dato"><small>Gastado</small><strong>${formato.format(Math.round(gastado))}</strong></div>
+      <span class="caja__signo" aria-hidden="true">=</span>
+      <div class="caja__dato caja__dato--${resultado >= 0 ? "bien" : "mal"}"><small>Queda</small><strong>${formato.format(Math.round(resultado))}</strong></div>
+    </div>
+    ${cats.length ? `<div class="rank">${cats.map(([c, v]) => `<div class="rank__fila">
+        <span class="rank__nombre">${escapar(nombreCategoriaGasto(c))}</span>
+        <span class="rank__valor">${formato.format(Math.round(v))}</span>
+        <div class="rank__track"><div class="rank__barra rank__barra--gasto" style="width:${(v / max) * 100}%"></div></div>
+      </div>`).join("")}</div>` : `<p class="stats-panel__sub">No hay gastos anotados en este período.</p>`}`;
+}
+document.addEventListener("click", (e) => { if (e.target.closest("[data-ir-gastos]")) irA("gastos"); });
 
 // ===== Panel / login =====
 function abrirPanel() {

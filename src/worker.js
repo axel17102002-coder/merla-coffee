@@ -21,6 +21,7 @@ import { handler as confirmarPedido } from "../backend/functions/confirmar-pedid
 import { handler as adminPedidos } from "../backend/functions/admin-pedidos.js";
 import { handler as adminStock } from "../backend/functions/admin-stock.js";
 import { handler as adminCupones } from "../backend/functions/admin-cupones.js";
+import { handler as adminGastos } from "../backend/functions/admin-gastos.js";
 import { handler as adminResenas } from "../backend/functions/admin-resenas.js";
 import { handler as resena } from "../backend/functions/resena.js";
 import { handler as visita } from "../backend/functions/visita.js";
@@ -59,6 +60,7 @@ const rutas = {
   "admin-envio-simular": adaptar(adminEnvioSimular),
   "admin-stock": adaptar(adminStock),
   "admin-cupones": adaptar(adminCupones),
+  "admin-gastos": adaptar(adminGastos),
   "admin-resenas": adaptar(adminResenas),
   "resena": adaptar(resena),
   "visita": adaptar(visita),

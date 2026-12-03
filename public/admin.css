@@ -1610,4 +1610,48 @@ body { background: var(--crema); color: var(--texto); -webkit-font-smoothing: an
 /* Categorías del alta: pueden ser varias, bajan de renglón */
 .alta .alta__categorias { flex-wrap: wrap; max-width: none; border-radius: 14px; }
 .alta .alta__categorias .px-chip { flex: 0 1 auto; }
-.alta .campo small { font-weight: 500; color: var(--gris); }
+.alta .campo small { font-weight: 500; color: var(--gris); margin-top: -4px; }
+
+/* Gastos */
+#gasto-form { margin-bottom: 16px; }
+#gasto-form select { border: 1px solid var(--borde); border-radius: 10px; padding: 11px 12px; font-weight: 400; font-size: .95rem; background: var(--blanco); color: var(--texto); }
+.gastos-resumen { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0 0 14px; max-width: 760px; }
+.gastos-resumen:empty { display: none; }
+.gastos-resumen__total { display: grid; }
+.gastos-resumen__total small { font-size: .7rem; font-weight: 800; color: var(--gris); text-transform: uppercase; letter-spacing: .05em; }
+.gastos-resumen__total strong { font-family: "Baloo 2", sans-serif; font-size: 1.6rem; line-height: 1.1; color: var(--acento); }
+.gastos-resumen__cats { display: flex; flex-wrap: wrap; gap: 6px; }
+.gasto-chip { padding: 5px 10px; border-radius: 999px; background: var(--papel); border: 1px solid var(--borde); font-size: .8rem; color: var(--gris); }
+.gasto-chip b { color: var(--texto); }
+.gastos-mes { max-width: 760px; margin-bottom: 16px; background: var(--papel); border: 1px solid var(--borde); border-radius: 16px; box-shadow: var(--sombra-1); overflow: hidden; }
+.gastos-mes__titulo { display: flex; justify-content: space-between; margin: 0; padding: 12px 16px; background: var(--suave); border-bottom: 1px solid var(--linea); font-size: .85rem; color: var(--gris); text-transform: capitalize; }
+.gastos-mes__titulo b { color: var(--texto); }
+.gasto { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; border-top: 1px solid var(--linea); }
+.gasto:first-of-type { border-top: 0; }
+.gasto__fecha { font-size: .8rem; color: var(--gris); }
+.gasto__texto { display: grid; min-width: 0; }
+.gasto__texto strong { font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gasto__texto small { font-size: .76rem; color: var(--gris); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gasto__monto { font-variant-numeric: tabular-nums; }
+.gasto__borrar { color: var(--gris); }
+.gasto__borrar:hover { color: var(--rojo); }
+/* Insights: caja del período */
+.caja { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin: 6px 0 14px; }
+.caja__dato { display: grid; padding: 10px 14px; border-radius: 12px; background: var(--suave); border: 1px solid var(--linea); min-width: 130px; }
+.caja__dato small { font-size: .68rem; font-weight: 800; color: var(--gris); text-transform: uppercase; letter-spacing: .05em; }
+.caja__dato strong { font-family: "Baloo 2", sans-serif; font-size: 1.35rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.caja__dato--bien { background: var(--ok-bg); border-color: var(--ok-borde); color: var(--ok-tx); }
+.caja__dato--mal { background: var(--error-bg); border-color: var(--error-borde); color: var(--error-tx); }
+.caja__signo { font-size: 1.4rem; font-weight: 800; color: var(--gris); }
+.rank__barra--gasto { background: var(--caramelo); }
+#stats-caja { margin-bottom: 14px; }
+@media (max-width: 560px) {
+  .caja__signo { display: none; }
+  .caja { display: grid; grid-template-columns: 1fr; gap: 6px; }
+  .caja__dato { min-width: 0; padding: 8px 12px; grid-template-columns: 1fr auto; align-items: baseline; }
+  .caja__dato strong { font-size: 1.15rem; white-space: nowrap; }
+  #stats-caja .stats-panel__head { flex-direction: column; align-items: stretch; gap: 10px; }
+  .caja__dato--bien, .caja__dato--mal { grid-column: 1 / -1; }
+  .gasto { grid-template-columns: 48px minmax(0, 1fr) auto; }
+  .gasto__borrar { grid-column: 3; grid-row: 1 / span 2; }
+}

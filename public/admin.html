@@ -109,6 +109,7 @@
           <button class="nav__item nav__solo-celu" data-buscar type="button"><svg><use href="#a-buscar"/></svg><span>Buscar</span></button>
           <button class="nav__item" data-ir="clientes"><svg><use href="#a-clientes"/></svg><span>Clientes</span><b class="nav__badge" id="badge-clientes" hidden></b></button>
           <button class="nav__item" data-ir="presupuestos"><svg><use href="#a-presupuesto"/></svg><span>Presupuestos</span></button>
+          <button class="nav__item" data-ir="gastos"><svg><use href="#a-billete"/></svg><span>Gastos</span></button>
           <button class="nav__item" data-ir="cupones"><svg><use href="#a-cupones"/></svg><span>Cupones</span></button>
           <button class="nav__item" data-ir="resenas"><svg><use href="#a-resenas"/></svg><span>Reseñas</span><b class="nav__badge" id="badge-resenas" hidden></b></button>
           <button class="nav__item" data-ir="ajustes"><svg><use href="#a-ajustes"/></svg><span>Ajustes</span></button>
@@ -279,6 +280,7 @@
           <div class="pulso" id="pulso"></div>
           <!-- ② Tendencia: un solo gráfico apilado (facturación = margen + costo) -->
           <div class="stats-panel" id="tendencia"></div>
+          <div class="stats-panel" id="stats-caja"></div>
           <!-- Tráfico y carritos: visitas por fuente (contador propio, anónimo) y
                pendientes / vencidos / recuperados (tabla metricas_dia) -->
           <div class="stats-grid2">
@@ -316,6 +318,7 @@
           <button id="tab-avisos">Avisos</button>
           <button id="tab-presupuestos" hidden>Presupuestos</button>
           <button id="tab-clientes" hidden>Clientes</button>
+          <button id="tab-gastos" hidden>Gastos</button>
         </div>
 
         <!-- VISTA UNIFICADA: Productos y Stock -->
@@ -913,6 +916,32 @@
                 <div id="cli-detalle-cuerpo"></div>
               </aside>
             </div>
+          </div>
+
+          <!-- VISTA: Gastos (compras de materia prima, insumos, envíos…) -->
+          <div id="vista-gastos" hidden>
+            <p class="panel__hint">Anotá lo que pagás para el negocio: café, sobres, cajas, envíos, publicidad. Insights te muestra cuánto entró, cuánto salió y cuánto queda.</p>
+            <form class="cupon-form alta" id="gasto-form">
+              <fieldset class="alta__paso">
+                <legend>Nuevo gasto</legend>
+                <div class="alta__grilla">
+                  <label class="campo">Fecha<input id="gasto-fecha" type="date" required></label>
+                  <label class="campo">Monto<input id="gasto-monto" type="number" min="1" step="0.01" inputmode="decimal" placeholder="$" required></label>
+                  <label class="campo">Categoría
+                    <select id="gasto-categoria"></select>
+                  </label>
+                </div>
+                <label class="campo campo--ancho">En qué se gastó
+                  <input id="gasto-concepto" maxlength="120" required placeholder="ej. 5 kg de café de Colombia a Rito Tostadores">
+                </label>
+                <label class="campo campo--ancho">Notas <small>(opcional)</small>
+                  <input id="gasto-notas" maxlength="300" placeholder="ej. factura 0001-00012345">
+                </label>
+              </fieldset>
+              <div class="alta__pie"><button type="submit" class="alta__crear">Agregar gasto</button></div>
+            </form>
+            <div class="gastos-resumen" id="gastos-resumen"></div>
+            <div id="gastos-lista"></div>
           </div>
 
           <!-- VISTA: Cupones -->

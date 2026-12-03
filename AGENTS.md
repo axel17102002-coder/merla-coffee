@@ -167,6 +167,11 @@ una regla de precio/punto, va acá y aplica en ambos lados a la vez.
   cobrado se le aplica con "Pagó por transferencia" (`accion: "transferencia"`,
   descuenta los puntos de más). Cada pedido muestra costo y ganancia
   (`costoYGanancia`, misma cuenta que la contribución de Insights).
+- **Gastos** (`/admin → Gastos`, `/api/admin-gastos`, tabla `gastos`,
+  migración `migracion-gastos.sql`): compras de materia prima, insumos, envíos…
+  Insights muestra "Caja del período" = cobrado − gastado (`renderCaja`). No se
+  mezcla con la contribución, que ya descuenta el costo de lo vendido: sumarlos
+  contaría el café dos veces.
 - **Pedidos cargados a mano** (`/admin → + Nuevo pedido`, canales en
   `ORIGENES_MANUALES`): el precio lo fija el admin, no el motor, y suman puntos
   solo si tienen email. Los descuentos son opcionales (`calcularDescuentosManual`). El cron no los borra ni les manda recordatorio aunque estén pendientes.
