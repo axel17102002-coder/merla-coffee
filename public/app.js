@@ -540,14 +540,49 @@ function renderProductos() {
   renderGrilla("#product-grid-cafe14", cafe14);
   const merch = ordenados(
     DATOS.productos.filter(
-      (p) => p.tipo === "simple" && p.categoria !== "cafe_bolsa"
+      (p) => p.tipo === "simple" && p.categoria !== "cafe_bolsa" && !esCategoriaPropia(p.categoria)
     )
   );
   if (merch.length) {
     renderGrilla("#product-grid-merch", merch);
   }
-  construirTabsCategorias(cafe14.length > 0, merch.length > 0);
+  const propias = renderCategoriasPropias();
+  construirTabsCategorias(cafe14.length > 0, merch.length > 0, propias);
   observarReveals();
+}
+
+// Categorías que crea el admin ("Packs y regalos"): cada una con su sección
+// (armada acá, no en el HTML) y su pestaña. Devuelve [{ id, t }].
+function slugCategoria(nombre) {
+  return "c-" + nombre.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+function renderCategoriasPropias() {
+  const porCategoria = new Map();
+  for (const p of DATOS.productos) {
+    if (p.tipo !== "simple" || !esCategoriaPropia(p.categoria) || !seMuestra(p)) continue;
+    if (!porCategoria.has(p.categoria)) porCategoria.set(p.categoria, []);
+    porCategoria.get(p.categoria).push(p);
+  }
+  const contenedor = $("#cafes");
+  const vigentes = new Set();
+  const lista = [];
+  for (const [nombre, productos] of porCategoria) {
+    const id = slugCategoria(nombre);
+    vigentes.add(id);
+    let seccion = contenedor.querySelector(`[data-cat-seccion="${id}"]`);
+    if (!seccion) {
+      seccion = document.createElement("div");
+      seccion.className = "catalogo__extra";
+      seccion.dataset.catSeccion = id;
+      seccion.innerHTML = `<div class="section__head catalogo__subhead"><h3>${escaparHtml(nombre)}</h3></div><div class="grid" id="product-grid-${id}"></div>`;
+      contenedor.appendChild(seccion);
+    }
+    renderGrilla(`#product-grid-${id}`, ordenados(productos));
+    lista.push({ id, t: nombre });
+  }
+  // Una categoría que se quedó sin productos desaparece
+  contenedor.querySelectorAll("[data-cat-seccion]").forEach((x) => { if (!vigentes.has(x.dataset.catSeccion)) x.remove(); });
+  return lista;
 }
 
 // ===== Datos estructurados de producto (schema.org) =====
@@ -608,13 +643,14 @@ function datosEstructuradosProductos() {
 // Solo aparece si hay café 1/4 y/o tazas; con drip bags nomás, no se muestra.
 let categoriaActiva = "cafes";
 
-function construirTabsCategorias(hayCafe14, hayTazas) {
+function construirTabsCategorias(hayCafe14, hayTazas, propias = []) {
   const tabs = $("#cat-tabs");
   if (!tabs) return;
 
   const cats = [{ id: "cafes", t: "Drip Bags" }];
   if (hayCafe14) cats.push({ id: "cafe14", t: "Café ⅛ kg" });
   if (hayTazas) cats.push({ id: "tazas", t: "Tazas" });
+  cats.push(...propias);
 
   if (cats.length === 1) {
     tabs.hidden = true;
@@ -626,7 +662,7 @@ function construirTabsCategorias(hayCafe14, hayTazas) {
     }
 
     tabs.innerHTML = cats.map(c =>
-      `<button class="cat-tab" data-categoria="${c.id}">${c.t}</button>`
+      `<button class="cat-tab" data-categoria="${c.id}">${escaparHtml(c.t)}</button>`
     ).join("");
 
     tabs.hidden = false;
@@ -643,6 +679,7 @@ function aplicarCategoria(cat) {
   $("#panel-cafes").hidden = cat !== "cafes";
   $("#cafe14-seccion").hidden = cat !== "cafe14";
   $("#tazas-seccion").hidden = cat !== "tazas";
+  document.querySelectorAll("[data-cat-seccion]").forEach((x) => { x.hidden = x.dataset.catSeccion !== cat; });
 
   const tabs = $("#cat-tabs");
   if (tabs) {

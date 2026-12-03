@@ -1606,3 +1606,8 @@ body { background: var(--crema); color: var(--texto); -webkit-font-smoothing: an
   .alta__pie { padding: 12px 14px; }
   .alta__pie .alta__crear { width: 100%; }
 }
+
+/* Categorías del alta: pueden ser varias, bajan de renglón */
+.alta .alta__categorias { flex-wrap: wrap; max-width: none; border-radius: 14px; }
+.alta .alta__categorias .px-chip { flex: 0 1 auto; }
+.alta .campo small { font-weight: 500; color: var(--gris); }

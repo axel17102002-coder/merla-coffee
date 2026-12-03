@@ -343,6 +343,7 @@
                 <h4 class="productos-bloque__titulo">🏷️ Tazas y otros</h4>
                 <div class="lista" id="productos-lista-merch"></div>
               </section>
+              <div id="productos-categorias-propias"></div>
             </div>
           </div>
           <form class="cupon-form alta" id="producto-form">
@@ -357,10 +358,14 @@
                 <button type="button" class="px-chip px-chip--activo" data-tipo="cafe">☕ Café (por kilo)</button>
                 <button type="button" class="px-chip" data-tipo="simple">🏷️ Producto simple</button>
               </div>
-              <div class="px-modo" id="prod-categoria" hidden>
+              <div class="px-modo alta__categorias" id="prod-categoria" hidden>
                 <button type="button" class="px-chip px-chip--activo" data-categoria="cafe_bolsa">🛍️ Café en bolsa (1/4)</button>
                 <button type="button" class="px-chip" data-categoria="merch">🏷️ Tazas y otros</button>
+                <button type="button" class="px-chip" data-categoria="__nueva">＋ Nueva categoría</button>
               </div>
+              <label class="campo" id="prod-categoria-nueva-campo" hidden>Nombre de la categoría <small>(se ve como pestaña en la tienda)</small>
+                <input id="prod-categoria-nueva" maxlength="40" placeholder="ej. Packs y regalos">
+              </label>
             </fieldset>
 
             <fieldset class="alta__paso">

@@ -58,6 +58,16 @@ function numeroPedido(n) {
 // web, así que no son carritos abandonados: el cron no los toca.
 const ORIGENES_MANUALES = ["mayorista", "directa"];
 
+// Categorías de los productos simples: dos fijas ("cafe_bolsa" = café en bolsa,
+// "merch" = tazas y otros) y las que crea el admin con el nombre que quiera
+// ("Packs y regalos"). Las propias tienen su pestaña en la tienda.
+const CATEGORIAS_FIJAS = ["cafe_bolsa", "merch"];
+function limpiarCategoria(categoria) {
+  const t = String(categoria || "").replace(/[\u0000-\u001f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
+  return t || "merch";
+}
+const esCategoriaPropia = (categoria) => Boolean(categoria) && !CATEGORIAS_FIJAS.includes(categoria);
+
 const METODOS_PAGO_MANUAL = [
   { clave: "transferencia", etiqueta: "Transferencia o depósito" },
   { clave: "efectivo", etiqueta: "Efectivo" },
@@ -438,7 +448,7 @@ function calcularDescuentosManual(lineas, { cupon = null, aplicarCantidad = fals
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
-    CONFIG, METODOS_MP, METODOS_PAGO_MANUAL, ESTADOS_ENTREGA, urlTracking, ORIGENES_MANUALES, calcularDescuentosManual, comisionMpPorcentaje, comisionMpDe,
+    CONFIG, METODOS_MP, METODOS_PAGO_MANUAL, CATEGORIAS_FIJAS, limpiarCategoria, esCategoriaPropia, ESTADOS_ENTREGA, urlTracking, ORIGENES_MANUALES, calcularDescuentosManual, comisionMpPorcentaje, comisionMpDe,
     presentacionesDe, ahorroDe, precioTransferencia, numeroPedido, calcularPedido,
     precioPack, costoCafePorUnidad, costoUnidad, costoPack,
     precioUnidadDesdeCosto, costoKiloDesdePrecio, margenPack,

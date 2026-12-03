@@ -3017,6 +3017,7 @@ function formularioDatosProducto(p) {
       </div>
       <label class="pm__campo">Nombre
         <input data-ed="nombre" maxlength="60" required value="${escapar(p.nombre)}"></label>
+      ${p.tipo === "simple" ? selectorCategoria(p) : ""}
       ${llevaDatosDeCafe ? `<div class="fila__editor-grilla">
         ${campo("origen", "Origen", 60)}${campo("region", "Región", 80)}
         ${campo("variedad", "Variedad", 80)}${campo("proceso", "Proceso", 60)}
@@ -3052,6 +3053,34 @@ function listaOVacio(productos, vacioTexto) {
     : estadoVacio({ icono: "a-productos", texto: escapar(vacioTexto) });
 }
 
+// ===== Categorías de productos simples =====
+// Dos fijas y las propias que se crean con "＋ Nueva categoría" (ver motor.js).
+const NOMBRE_CATEGORIA = { cafe_bolsa: "Café en bolsa (1/4)", merch: "Tazas y otros" };
+function categoriasPropias() {
+  return [...new Set([...productosPorId.values()]
+    .filter((p) => p.tipo === "simple" && esCategoriaPropia(p.categoria))
+    .map((p) => p.categoria))].sort((a, b) => a.localeCompare(b, "es"));
+}
+// Chips del alta: las fijas, las propias que ya existen y "＋ Nueva categoría"
+function renderChipsCategoria() {
+  const caja = $("#prod-categoria");
+  const fijas = [["cafe_bolsa", "🛍️ Café en bolsa (1/4)"], ["merch", "🏷️ Tazas y otros"]];
+  const opciones = fijas.concat(categoriasPropias().map((c) => [c, `🗂️ ${c}`]), [["__nueva", "＋ Nueva categoría"]]);
+  caja.innerHTML = opciones.map(([valor, texto]) =>
+    `<button type="button" class="px-chip${valor === productoCategoria ? " px-chip--activo" : ""}" data-categoria="${escapar(valor)}">${escapar(texto)}</button>`).join("");
+}
+// Selector de categoría en el editor de un producto simple
+function selectorCategoria(p) {
+  const actual = p.categoria || "merch";
+  const valores = ["cafe_bolsa", "merch", ...categoriasPropias()];
+  if (!valores.includes(actual)) valores.push(actual);
+  return `<label class="pm__campo">Categoría
+      <select data-ed="categoria">${valores.map((v) => `<option value="${escapar(v)}"${v === actual ? " selected" : ""}>${escapar(NOMBRE_CATEGORIA[v] || v)}</option>`).join("")}
+        <option value="__nueva">＋ Nueva categoría…</option></select></label>
+    <label class="pm__campo" data-cat-nueva hidden>Nombre de la nueva categoría
+      <input data-cat-nueva-input maxlength="40" placeholder="ej. Packs y regalos"></label>`;
+}
+
 // Se agrupan en tres bloques: drip bags (café), café en bolsa 1/4 y tazas/otros
 let productosPorId = new Map();
 
@@ -3061,7 +3090,13 @@ function renderProductos(productos) {
   productosPorId = new Map(lista.map((p) => [p.id, p]));
   const cafes = lista.filter((p) => p.tipo !== "simple");
   const cafe14 = lista.filter((p) => p.tipo === "simple" && p.categoria === "cafe_bolsa");
-  const merch = lista.filter((p) => p.tipo === "simple" && p.categoria !== "cafe_bolsa");
+  const merch = lista.filter((p) => p.tipo === "simple" && p.categoria !== "cafe_bolsa" && !esCategoriaPropia(p.categoria));
+  const propias = categoriasPropias();
+  $("#productos-categorias-propias").innerHTML = propias.map((cat) => `<section class="productos-bloque">
+      <h4 class="productos-bloque__titulo">🗂️ ${escapar(cat)}</h4>
+      <div class="lista">${listaOVacio(lista.filter((p) => p.categoria === cat), "")}</div>
+    </section>`).join("");
+  renderChipsCategoria();
 
   $("#productos-lista-cafe").innerHTML = listaOVacio(cafes, "No hay drip bags todavía.");
   $("#productos-lista-cafe14").innerHTML = listaOVacio(cafe14, "No hay café en bolsa todavía.");
@@ -3092,7 +3127,14 @@ async function cargarProductos() {
 
 $("#productos-columnas").addEventListener("input", (e) => {
   const editor = e.target.closest("[data-editor]");
-  if (editor) return refrescarVistaPrevia(editor);
+  if (editor) {
+    if (e.target.matches('[data-ed="categoria"]')) {
+      const nueva = editor.querySelector("[data-cat-nueva]");
+      nueva.hidden = e.target.value !== "__nueva";
+      if (!nueva.hidden) nueva.querySelector("input").focus();
+    }
+    return refrescarVistaPrevia(editor);
+  }
   const gramosInput = e.target.closest("[data-gramos]");
   if (gramosInput) {
     const fila = gramosInput.closest(".fila");
@@ -3176,6 +3218,10 @@ $("#productos-columnas").addEventListener("submit", async (e) => {
   try {
     const cuerpo = { id };
     form.querySelectorAll("[data-ed]").forEach((c) => { cuerpo[c.dataset.ed] = c.value; });
+    if (cuerpo.categoria === "__nueva") {
+      cuerpo.categoria = form.querySelector("[data-cat-nueva-input]").value.trim();
+      if (!cuerpo.categoria) throw new Error("Escribí el nombre de la nueva categoría");
+    }
     const archivo = form.querySelector("[data-ed-foto]").files[0] || fotosDeEtiqueta.get(form);
     if (archivo) {
       if (archivo.size > 5 * 1024 * 1024) throw new Error("La foto supera los 5 MB");
@@ -4562,6 +4608,7 @@ function aplicarTipoProducto(tipo) {
   const esSimple = tipo === "simple";
   $("#prod-tipo").querySelectorAll("button").forEach((x) => x.classList.toggle("px-chip--activo", x.dataset.tipo === tipo));
   $("#prod-categoria").hidden = !esSimple;
+  $("#prod-categoria-nueva-campo").hidden = !esSimple || productoCategoria !== "__nueva";
   // El costo se muestra en ambos: por kilo en café (requerido) y por unidad
   // en los simples (opcional, para ver el margen).
   $("#prod-costo").required = !esSimple;
@@ -4582,6 +4629,8 @@ $("#prod-categoria").addEventListener("click", (e) => {
   if (!b) return;
   productoCategoria = b.dataset.categoria;
   $("#prod-categoria").querySelectorAll("button").forEach((x) => x.classList.toggle("px-chip--activo", x === b));
+  $("#prod-categoria-nueva-campo").hidden = productoCategoria !== "__nueva";
+  if (productoCategoria === "__nueva") $("#prod-categoria-nueva").focus();
   // Tazas y otros no llevan info de café: se limpia lo que haya quedado tipeado
   if (productoCategoria !== "cafe_bolsa") {
     ["#prod-origen", "#prod-region", "#prod-variedad", "#prod-proceso", "#prod-tostador", "#prod-sca", "#prod-notas"]
@@ -4653,10 +4702,13 @@ $("#producto-form").addEventListener("submit", async (e) => {
     // 2) Creamos el producto (oculto) con su(s) presentación(es)
     mensaje("#producto-message", "Creando el producto…");
     const esSimple = productoTipo === "simple";
+    if (esSimple && productoCategoria === "__nueva" && !$("#prod-categoria-nueva").value.trim()) {
+      throw new Error("Escribí el nombre de la nueva categoría");
+    }
     const cuerpo = esSimple
       ? {
           tipo: "simple",
-          categoria: productoCategoria,
+          categoria: productoCategoria === "__nueva" ? $("#prod-categoria-nueva").value.trim() : productoCategoria,
           nombre: $("#prod-nombre").value,
           precio: Number($("#prod-precio").value),
           costo: $("#prod-costo").value.trim(), // opcional; "" = sin costo
@@ -4696,6 +4748,7 @@ $("#producto-form").addEventListener("submit", async (e) => {
     aplicarTipoProducto("cafe");
     productoCategoria = "cafe_bolsa";
     $("#prod-categoria").querySelectorAll("button").forEach((x) => x.classList.toggle("px-chip--activo", x.dataset.categoria === "cafe_bolsa"));
+    $("#prod-categoria-nueva-campo").hidden = true;
     $("#prod-thumb").hidden = true;
     fotoDataUrl = null;
     invalidarPrecios(); // que Precios muestre el producto nuevo

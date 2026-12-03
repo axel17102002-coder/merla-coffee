@@ -74,7 +74,7 @@ function itemXml(p, base) {
   const link = `${base}/?producto=${encodeURIComponent(p.id)}`;
   const tipoProducto =
     p.tipo === "simple"
-      ? p.categoria === "cafe_bolsa" ? "Café en bolsa" : "Accesorios"
+      ? p.categoria === "cafe_bolsa" ? "Café en bolsa" : p.categoria && p.categoria !== "merch" ? p.categoria : "Accesorios"
       : "Drip bags";
 
   return `

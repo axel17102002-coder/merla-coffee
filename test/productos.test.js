@@ -72,3 +72,18 @@ test("las notas se separan por ';' y, si no hay ninguno, por comas", () => {
   assert.deepEqual(separarNotas(null), []);
   assert.deepEqual(separarNotas(" ; , "), []);
 });
+
+// ===== Categorías propias =====
+const { limpiarCategoria, esCategoriaPropia } = require("../public/motor.js");
+
+test("una categoría propia se guarda prolija y las fijas se reconocen", () => {
+  assert.equal(limpiarCategoria("  Packs   y regalos "), "Packs y regalos");
+  assert.equal(limpiarCategoria(""), "merch");
+  assert.equal(limpiarCategoria(null), "merch");
+  assert.equal(limpiarCategoria("<b>Hola</b>"), "bHola/b");
+  assert.equal(limpiarCategoria("x".repeat(60)).length, 40);
+  assert.equal(esCategoriaPropia("Packs y regalos"), true);
+  assert.equal(esCategoriaPropia("cafe_bolsa"), false);
+  assert.equal(esCategoriaPropia("merch"), false);
+  assert.equal(esCategoriaPropia(null), false);
+});

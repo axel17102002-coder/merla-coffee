@@ -15,7 +15,7 @@ create table if not exists productos (
   -- 'simple': precio fijo, cargado a mano (tazas, cafés en bolsa 1/4, etc.)
   tipo text not null default 'cafe' check (tipo in ('cafe', 'simple')),
   -- Solo para 'simple': 'cafe_bolsa' o 'merch'. Null en los cafés.
-  categoria text check (categoria is null or categoria in ('cafe_bolsa', 'merch')),
+  categoria text check (categoria is null or char_length(categoria) between 1 and 40), -- 'cafe_bolsa', 'merch' o una propia
   origen text,
   region text,
   variedad text,

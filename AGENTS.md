@@ -87,6 +87,11 @@ una regla de precio/punto, va acá y aplica en ambos lados a la vez.
   sueltos: `--papel` (tarjeta), `--blanco` (campo), `--suave`, `--linea`,
   `--borde`, `--ok-*`, `--aviso-*`, `--error-*`, `--info-*`. `--verde` es
   relleno (lleva texto blanco encima); para verde como texto usá `--acento`.
+- **Categorías de productos simples**: `cafe_bolsa`, `merch` o una propia con
+  el nombre que elija el admin ("Packs y regalos", `limpiarCategoria` /
+  `esCategoriaPropia` en `motor.js`). Las propias arman su pestaña y sección en
+  la tienda (`renderCategoriasPropias`) y su bloque en el panel. Requiere
+  `migracion-categorias-propias.sql`.
 - **Productos nacen ocultos** (`activo = false`); se publican desde el panel.
   Dos tipos: `cafe` (precio por fórmula desde el costo del kilo) y `simple`
   (tazas, café en bolsa 1/4; precio a mano, stock en unidades directas).

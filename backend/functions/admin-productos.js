@@ -18,7 +18,7 @@
 const { sb } = require("../lib/supabase.js");
 const { esAdmin, respuestaNoAutorizado } = require("../lib/admin.js");
 const { obtenerCostos } = require("../lib/costos.js");
-const { precioPack, precioUnidadDesdeCosto } = require("../../public/motor.js");
+const { precioPack, precioUnidadDesdeCosto, limpiarCategoria } = require("../../public/motor.js");
 
 // "Café en Grano ☕" → "cafe-en-grano"
 function idDesdeNombre(nombre) {
@@ -108,7 +108,7 @@ exports.handler = async (event) => {
         if (costoUnidad > 0 && precio < costoUnidad) {
           return { statusCode: 400, headers, body: JSON.stringify({ error: `El precio (${precio}) es menor al costo (${costoUnidad}): perderías plata` }) };
         }
-        const categoria = b.categoria === "cafe_bolsa" ? "cafe_bolsa" : "merch";
+        const categoria = limpiarCategoria(b.categoria); // fija o una propia ("Packs y regalos")
         const fila = {
           id,
           nombre,
@@ -134,6 +134,10 @@ exports.handler = async (event) => {
         try {
           [producto] = await crear(fila);
         } catch (err) {
+          // Una categoría propia sin la migración: avisar, no crearlo en "Tazas" calladito
+          if (/categoria_check/.test(String(err.message))) {
+            return { statusCode: 400, headers, body: JSON.stringify({ error: "Para usar categorías propias falta correr supabase/migracion-categorias-propias.sql en Supabase (SQL Editor)." }) };
+          }
           console.warn("admin-productos: reintento sin costo_unidad/categoria (correr migraciones):", err.message);
           const { categoria: _categoria, costo_unidad: _costoUnidad, ...sinCategoria } = fila;
           try {
@@ -214,6 +218,8 @@ exports.handler = async (event) => {
       const cambios = {};
       if (body.activo !== undefined) cambios.activo = Boolean(body.activo);
       if (body.descontinuado !== undefined) cambios.descontinuado = Boolean(body.descontinuado);
+      // Categoría de un producto simple (los cafés no llevan)
+      if (body.categoria !== undefined) cambios.categoria = limpiarCategoria(body.categoria);
       // Datos del producto: un campo vacío se borra, salvo el nombre (obligatorio)
       // y la foto (solo se reemplaza). El id no cambia: lo usan las presentaciones.
       for (const [campo, max] of Object.entries(LIMITES_TEXTO)) {
@@ -231,11 +237,19 @@ exports.handler = async (event) => {
       if (!Object.keys(cambios).length) {
         return { statusCode: 400, headers, body: JSON.stringify({ error: "No hay nada para actualizar" }) };
       }
-      const [producto] = await sb(`productos?id=eq.${encodeURIComponent(id)}`, {
-        method: "PATCH",
-        headers: { Prefer: "return=representation" },
-        body: cambios,
-      });
+      let producto;
+      try {
+        [producto] = await sb(`productos?id=eq.${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          headers: { Prefer: "return=representation" },
+          body: cambios,
+        });
+      } catch (err) {
+        if (/categoria_check/.test(String(err.message))) {
+          return { statusCode: 400, headers, body: JSON.stringify({ error: "Para usar categorías propias falta correr supabase/migracion-categorias-propias.sql en Supabase (SQL Editor)." }) };
+        }
+        throw err;
+      }
       if (!producto) {
         return { statusCode: 404, headers, body: JSON.stringify({ error: "Producto inexistente" }) };
       }
