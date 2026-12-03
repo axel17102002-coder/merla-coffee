@@ -5974,6 +5974,7 @@ const CATEGORIAS_GASTO = [
 const nombreCategoriaGasto = (c) => (CATEGORIAS_GASTO.find(([k]) => k === c) || [c, c])[1];
 let gastosCache = null;     // null = todavía no se cargaron
 let gastosFaltaMigracion = false;
+let gastoEditando = null; // id del gasto que se está corrigiendo en el formulario
 
 async function cargarGastos() {
   if (!gastosCache) esqueletoSiVacio("#gastos-lista", 4, "baja");
@@ -6026,10 +6027,11 @@ function renderGastos() {
     const total = gs.reduce((t, g) => t + Number(g.monto), 0);
     return `<section class="gastos-mes">
         <h4 class="gastos-mes__titulo"><span>${escapar(titulo)}</span><b>${formato.format(Math.round(total))}</b></h4>
-        ${gs.map((g) => `<div class="gasto">
+        ${gs.map((g) => `<div class="gasto${g.id === gastoEditando ? " gasto--editando" : ""}">
             <span class="gasto__fecha">${escapar(new Date(`${g.fecha}T12:00:00`).toLocaleDateString("es-AR", { day: "numeric", month: "short" }))}</span>
             <span class="gasto__texto"><strong>${escapar(g.concepto)}</strong><small>${escapar(nombreCategoriaGasto(g.categoria))}${g.notas ? ` · ${escapar(g.notas)}` : ""}</small></span>
             <b class="gasto__monto">${formato.format(Number(g.monto))}</b>
+            <button type="button" class="icono-btn gasto__editar" data-gasto-editar="${escapar(g.id)}" aria-label="Editar gasto" title="Editar"><svg class="ico"><use href="#a-editar"/></svg></button>
             <button type="button" class="icono-btn gasto__borrar" data-gasto-borrar="${escapar(g.id)}" aria-label="Borrar gasto" title="Borrar"><svg class="ico"><use href="#a-tacho"/></svg></button>
           </div>`).join("")}
       </section>`;
@@ -6040,25 +6042,49 @@ $("#gasto-categoria").innerHTML = CATEGORIAS_GASTO.map(([k, t]) => `<option valu
 const hoyLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 $("#gasto-fecha").value = hoyLocal();
 
+// Editar: el mismo formulario de arriba se llena con el gasto y pasa a "Guardar cambios"
+function editarGasto(g) {
+  gastoEditando = g ? g.id : null;
+  $("#gasto-titulo").textContent = g ? "Editar gasto" : "Nuevo gasto";
+  $("#gasto-guardar").textContent = g ? "Guardar cambios" : "Agregar gasto";
+  $("#gasto-cancelar").hidden = !g;
+  $("#gasto-fecha").value = g ? String(g.fecha).slice(0, 10) : hoyLocal();
+  $("#gasto-monto").value = g ? Number(g.monto) : "";
+  const cat = $("#gasto-categoria");
+  if (g && ![...cat.options].some((o) => o.value === g.categoria)) cat.insertAdjacentHTML("beforeend", `<option value="${escapar(g.categoria)}">${escapar(g.categoria)}</option>`);
+  cat.value = g ? g.categoria : CATEGORIAS_GASTO[0][0];
+  $("#gasto-concepto").value = g ? g.concepto : "";
+  $("#gasto-notas").value = g ? g.notas || "" : "";
+  renderGastos();
+  if (g) {
+    $("#gasto-form").scrollIntoView({ behavior: "smooth", block: "start" });
+    $("#gasto-monto").focus({ preventScroll: true });
+  }
+}
+$("#gasto-cancelar").addEventListener("click", () => editarGasto(null));
+
 $("#gasto-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const boton = $("#gasto-form").querySelector("button[type=submit]");
+  const boton = $("#gasto-guardar");
   cargando(boton, true);
+  const datos = {
+    fecha: $("#gasto-fecha").value,
+    monto: $("#gasto-monto").value,
+    categoria: $("#gasto-categoria").value,
+    concepto: $("#gasto-concepto").value,
+    notas: $("#gasto-notas").value,
+  };
   try {
+    const editando = gastoEditando;
     const { gasto } = await api("/api/admin-gastos", {
-      method: "POST",
-      body: JSON.stringify({
-        fecha: $("#gasto-fecha").value,
-        monto: $("#gasto-monto").value,
-        categoria: $("#gasto-categoria").value,
-        concepto: $("#gasto-concepto").value,
-        notas: $("#gasto-notas").value,
-      }),
+      method: editando ? "PATCH" : "POST",
+      body: JSON.stringify(editando ? { id: editando, ...datos } : datos),
     });
-    gastosCache = [gasto, ...(gastosCache || [])].sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
-    renderGastos();
-    ["#gasto-monto", "#gasto-concepto", "#gasto-notas"].forEach((s) => { $(s).value = ""; });
-    avisar(`Gasto de ${formato.format(Number(gasto.monto))} anotado`);
+    gastosCache = [gasto, ...(gastosCache || []).filter((x) => x.id !== gasto.id)]
+      .sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+    avisar(editando ? "Gasto actualizado" : `Gasto de ${formato.format(Number(gasto.monto))} anotado`);
+    cargando(boton, false);
+    editarGasto(null);
     $("#gasto-monto").focus();
   } catch (err) {
     avisar(err.message, { tipo: "error" });
@@ -6068,6 +6094,8 @@ $("#gasto-form").addEventListener("submit", async (e) => {
 });
 
 $("#gastos-lista").addEventListener("click", async (e) => {
+  const ed = e.target.closest("[data-gasto-editar]");
+  if (ed) return editarGasto((gastosCache || []).find((x) => x.id === ed.dataset.gastoEditar));
   const b = e.target.closest("[data-gasto-borrar]");
   if (!b) return;
   const g = (gastosCache || []).find((x) => x.id === b.dataset.gastoBorrar);
@@ -6075,7 +6103,7 @@ $("#gastos-lista").addEventListener("click", async (e) => {
   try {
     await api(`/api/admin-gastos?id=${encodeURIComponent(g.id)}`, { method: "DELETE" });
     gastosCache = gastosCache.filter((x) => x.id !== g.id);
-    renderGastos();
+    if (gastoEditando === g.id) editarGasto(null); else renderGastos();
     avisar("Gasto borrado");
   } catch (err) {
     avisar(err.message, { tipo: "error" });

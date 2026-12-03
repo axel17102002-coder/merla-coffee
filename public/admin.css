@@ -1626,7 +1626,7 @@ body { background: var(--crema); color: var(--texto); -webkit-font-smoothing: an
 .gastos-mes { max-width: 760px; margin-bottom: 16px; background: var(--papel); border: 1px solid var(--borde); border-radius: 16px; box-shadow: var(--sombra-1); overflow: hidden; }
 .gastos-mes__titulo { display: flex; justify-content: space-between; margin: 0; padding: 12px 16px; background: var(--suave); border-bottom: 1px solid var(--linea); font-size: .85rem; color: var(--gris); text-transform: capitalize; }
 .gastos-mes__titulo b { color: var(--texto); }
-.gasto { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; border-top: 1px solid var(--linea); }
+.gasto { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto auto auto; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; border-top: 1px solid var(--linea); }
 .gasto:first-of-type { border-top: 0; }
 .gasto__fecha { font-size: .8rem; color: var(--gris); }
 .gasto__texto { display: grid; min-width: 0; }
@@ -1652,6 +1652,15 @@ body { background: var(--crema); color: var(--texto); -webkit-font-smoothing: an
   .caja__dato strong { font-size: 1.15rem; white-space: nowrap; }
   #stats-caja .stats-panel__head { flex-direction: column; align-items: stretch; gap: 10px; }
   .caja__dato--bien, .caja__dato--mal { grid-column: 1 / -1; }
-  .gasto { grid-template-columns: 48px minmax(0, 1fr) auto; }
-  .gasto__borrar { grid-column: 3; grid-row: 1 / span 2; }
+  .gasto { grid-template-columns: 44px minmax(0, 1fr) auto auto; gap: 6px; }
+  .gasto__monto { grid-column: 2; grid-row: 2; font-size: .85rem; }
+  .gasto__texto { grid-column: 2; grid-row: 1; }
+  .gasto__fecha { grid-row: 1 / span 2; }
+  .gasto__editar { grid-column: 3; grid-row: 1 / span 2; }
+  .gasto__borrar { grid-column: 4; grid-row: 1 / span 2; }
 }
+
+.gasto__editar { color: var(--gris); }
+.gasto__editar:hover { color: var(--acento); }
+.gasto--editando { background: var(--verde-suave); box-shadow: inset 3px 0 0 var(--acento); }
+#gasto-form .alta__pie { gap: 8px; }

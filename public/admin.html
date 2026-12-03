@@ -923,7 +923,7 @@
             <p class="panel__hint">Anotá lo que pagás para el negocio: café, sobres, cajas, envíos, publicidad. Insights te muestra cuánto entró, cuánto salió y cuánto queda.</p>
             <form class="cupon-form alta" id="gasto-form">
               <fieldset class="alta__paso">
-                <legend>Nuevo gasto</legend>
+                <legend id="gasto-titulo">Nuevo gasto</legend>
                 <div class="alta__grilla">
                   <label class="campo">Fecha<input id="gasto-fecha" type="date" required></label>
                   <label class="campo">Monto<input id="gasto-monto" type="number" min="1" step="0.01" inputmode="decimal" placeholder="$" required></label>
@@ -938,7 +938,10 @@
                   <input id="gasto-notas" maxlength="300" placeholder="ej. factura 0001-00012345">
                 </label>
               </fieldset>
-              <div class="alta__pie"><button type="submit" class="alta__crear">Agregar gasto</button></div>
+              <div class="alta__pie">
+                <button type="button" class="pm__cancelar" id="gasto-cancelar" hidden>Cancelar</button>
+                <button type="submit" class="alta__crear" id="gasto-guardar">Agregar gasto</button>
+              </div>
             </form>
             <div class="gastos-resumen" id="gastos-resumen"></div>
             <div id="gastos-lista"></div>
