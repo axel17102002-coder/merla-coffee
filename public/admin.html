@@ -721,6 +721,17 @@
 
           <!-- VISTA: Avisos al celular (Telegram) -->
           <div id="vista-avisos" hidden>
+            <!-- Mails a clientes (Brevo): prueba con el motivo exacto si fallan -->
+            <section class="px-seccion" id="mails-seccion">
+              <header class="px-cabecera">
+                <div>
+                  <h3 class="px-titulo">✉️ Mails a clientes</h3>
+                  <p class="px-desc">Confirmación al cobrar, aviso de envío y de entrega, recordatorio de carrito y pedido de reseña. Salen desde hola@merlacoffee.com.ar con Brevo.</p>
+                </div>
+              </header>
+              <button type="button" class="p-btn p-sec" id="mails-probar"><svg class="ico"><use href="#a-mail"/></svg>Probar mails</button>
+              <p class="tg-estado" id="mails-estado" hidden></p>
+            </section>
             <!-- Notificaciones del panel en el celular (Web Push) -->
             <section class="px-seccion" id="push-seccion">
               <header class="px-cabecera">

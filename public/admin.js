@@ -5959,6 +5959,25 @@ function activarTab(tabId) {
 
 Object.keys(TABS).forEach((id) => $("#" + id).addEventListener("click", () => activarTab(id)));
 
+// ===== Probar mails =====
+$("#mails-probar").addEventListener("click", async () => {
+  const boton = $("#mails-probar");
+  const estado = $("#mails-estado");
+  cargando(boton, true);
+  estado.hidden = false;
+  estado.textContent = "Mandando un mail de prueba…";
+  try {
+    const r = await api("/api/admin-mail", { method: "POST", body: JSON.stringify({ tipo: "prueba" }) });
+    estado.innerHTML = r.ok
+      ? `✅ Salió un mail de prueba a <strong>${escapar(r.para)}</strong>. Si llega, los mails funcionan.`
+      : `⚠️ El mail no salió. ${escapar(r.explicacion || "")}<br><small>Respuesta de Brevo: ${escapar(r.motivo || "sin detalle")}</small>`;
+  } catch (err) {
+    estado.textContent = `⚠️ ${err.message}`;
+  } finally {
+    cargando(boton, false);
+  }
+});
+
 // ===== Gastos =====
 // Lo que se paga para el negocio. Insights los resta de lo cobrado (caja del
 // período). OJO: no es la "contribución" (que ya descuenta el costo de lo

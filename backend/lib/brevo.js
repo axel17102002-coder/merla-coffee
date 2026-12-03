@@ -7,6 +7,12 @@
 
 const API = "https://api.brevo.com/v3/smtp/email";
 
+// El último motivo por el que un mail no salió (lo muestra "Probar mails" del
+// panel). Vive en la memoria del Worker: alcanza para diagnosticar al toque.
+let ultimoError = "";
+const anotarError = (texto) => { ultimoError = String(texto || "").slice(0, 400); };
+function motivoUltimoError() { return ultimoError; }
+
 function config() {
   return {
     apiKey: process.env.BREVO_API_KEY,
@@ -29,6 +35,7 @@ async function enviarMail({ para, nombrePara, asunto, html }) {
   const { apiKey, remitente, respaldo, admin } = config();
   if (!apiKey) {
     console.warn("brevo: falta BREVO_API_KEY, no se envía el mail:", asunto);
+    anotarError("Falta BREVO_API_KEY en los secretos de Cloudflare");
     return false;
   }
   if (!para) return false;
@@ -52,20 +59,25 @@ async function enviarMail({ para, nombrePara, asunto, html }) {
       const detalle = await res.text();
       if (!/sender/i.test(detalle)) {
         console.error("brevo: HTTP", res.status, detalle.slice(0, 300));
+        anotarError(`Brevo respondió ${res.status}: ${detalle}`);
         return false;
       }
       console.warn("brevo: Brevo rechazó el remitente del dominio, uso el de respaldo:", detalle.slice(0, 200));
       res = await enviar(respaldo);
     }
     if (!res.ok) {
-      console.error("brevo: HTTP", res.status, (await res.text()).slice(0, 300));
+      const detalle = await res.text();
+      console.error("brevo: HTTP", res.status, detalle.slice(0, 300));
+      anotarError(`Brevo respondió ${res.status}: ${detalle}`);
       return false;
     }
+    anotarError("");
     return true;
   } catch (err) {
     console.error("brevo:", err.message);
+    anotarError(`No se pudo conectar con Brevo: ${err.message}`);
     return false;
   }
 }
 
-module.exports = { enviarMail, config };
+module.exports = { enviarMail, config, motivoUltimoError };
