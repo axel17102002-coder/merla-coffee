@@ -4,7 +4,7 @@
 
 const { sb, obtenerPuntos } = require("./supabase.js");
 const { enviarMail, config } = require("./brevo.js");
-const { mailAvisoAdmin, mailConfirmacionCliente, mailDespachoCliente, mailPagoRaro } = require("./mails.js");
+const { mailAvisoAdmin, mailConfirmacionCliente, mailDespachoCliente, mailEntregadoCliente, mailPagoRaro } = require("./mails.js");
 const { enviarTelegram, textoPedido, textoPagoRaro } = require("./telegram.js");
 const { enviarPush, avisoPedido } = require("./push.js");
 
@@ -108,4 +108,10 @@ async function enviarAvisoDespacho(pedido) {
   return enviarMail({ para: pedido.cliente_email, asunto, html });
 }
 
-module.exports = { avisarAdminPorId, avisarVentaPorRef, avisarPagoRaro, enviarConfirmacion, enviarAvisoDespacho };
+// "Tu pedido llegó": al marcarlo entregado en el panel
+async function enviarAvisoEntregado(pedido) {
+  const { asunto, html } = mailEntregadoCliente(pedido);
+  return enviarMail({ para: pedido.cliente_email, asunto, html });
+}
+
+module.exports = { avisarAdminPorId, avisarVentaPorRef, avisarPagoRaro, enviarConfirmacion, enviarAvisoDespacho, enviarAvisoEntregado };

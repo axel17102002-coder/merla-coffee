@@ -371,4 +371,23 @@ function mailDespachoCliente(pedido) {
   };
 }
 
-module.exports = { mailAvisoAdmin, mailConfirmacionCliente, mailDespachoCliente, mailCarritoAbandonado, mailPagoRaro, mailCodigoCanje, mailPedidoResena, mailResenaNueva, enlaceRetomar };
+// Aviso al cliente de que su pedido llegó (al marcarlo "Entregado" en el panel)
+function mailEntregadoCliente(pedido) {
+  const nombre = nombreCliente(pedido);
+  const numero = numeroPedido(pedido.numero);
+  const saludo = nombre ? `, ${escapar(nombre.split(/\s+/)[0])}` : "";
+  const retiro = pedido.envio && pedido.envio.metodo === "retiro";
+  return {
+    asunto: `¡Tu pedido ${numero} ${retiro ? "ya es tuyo" : "llegó"}! ☕`,
+    html: envoltorio(
+      `¡Que lo disfrutes${saludo}!`,
+      `<p style="margin:0 0 14px;color:${GRIS};">Tu pedido <strong style="color:${VERDE};">${numero}</strong> ${retiro ? "ya está en tus manos" : "fue entregado"}. Gracias por elegir Merla.</p>
+       <p style="margin:0 0 6px;color:${VERDE};font-weight:bold;">Para la mejor taza:</p>
+       <p style="margin:0 0 14px;color:${GRIS};">Abrí el sobre, armá el filtro sobre la taza, calentá 200 cc de agua a 95 °C (apenas antes de que hierva), mojá el café con un poquito, esperá 30 segundos y verté el resto despacio.</p>
+       <p style="margin:20px 0 12px;color:${GRIS};">Si algo no llegó como esperabas, respondé este mail o escribinos y lo resolvemos.</p>
+       <a href="https://wa.me/${WHATSAPP}?text=${encodeURIComponent(`¡Hola Merla Coffee! Te escribo por mi pedido ${numero}`)}" style="display:block;background:#25d366;color:#0b3d20;font-weight:bold;text-align:center;text-decoration:none;padding:13px 18px;border-radius:10px;">Escribinos por WhatsApp</a>`
+    ),
+  };
+}
+
+module.exports = { mailEntregadoCliente, mailAvisoAdmin, mailConfirmacionCliente, mailDespachoCliente, mailCarritoAbandonado, mailPagoRaro, mailCodigoCanje, mailPedidoResena, mailResenaNueva, enlaceRetomar };

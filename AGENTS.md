@@ -167,6 +167,12 @@ una regla de precio/punto, va acá y aplica en ambos lados a la vez.
   cobrado se le aplica con "Pagó por transferencia" (`accion: "transferencia"`,
   descuenta los puntos de más). Cada pedido muestra costo y ganancia
   (`costoYGanancia`, misma cuenta que la contribución de Insights).
+- **Mails al cliente en cada paso**: Mercado Pago cobrado → confirmación
+  (webhook). "Marcar cobrado" (WhatsApp/manual) → confirmación automática desde
+  `admin-pedidos` (muestra el descuento por transferencia si hubo). "Marcar
+  enviado" / "Listo para retirar" → `mailDespachoCliente` (casilla en el
+  diálogo). "Entregado" → `mailEntregadoCliente`, una sola vez. `avisar: false`
+  en el body los apaga. Si el mail falla, el cambio de estado igual se guarda.
 - **Gastos** (`/admin → Gastos`, `/api/admin-gastos`, tabla `gastos`,
   migración `migracion-gastos.sql`): compras de materia prima, insumos, envíos…
   Insights muestra "Caja del período" = cobrado − gastado (`renderCaja`). No se

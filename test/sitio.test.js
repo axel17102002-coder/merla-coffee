@@ -186,3 +186,17 @@ test("las etiquetas de verificación solo salen con un código cargado y bien fo
   // algo que no parece un código (HTML pegado entero, por ejemplo) no se inyecta
   assert.equal(etiquetasVerificacion({ GOOGLE_SITE_VERIFICATION: '<meta name="x" content="y">' }), "");
 });
+
+// ===== Mail de "pedido entregado" =====
+const { mailEntregadoCliente, mailConfirmacionCliente } = require("../backend/lib/mails.js");
+
+test("el mail de entregado saluda por el nombre y dice el número de pedido", () => {
+  const m = mailEntregadoCliente({ numero: 42, envio: { metodo: "envio", nombre: "Ana Pérez" } });
+  assert.match(m.asunto, /#0042 llegó/);
+  assert.match(m.html, /Ana/);
+});
+
+test("la confirmación muestra el descuento por transferencia cuando lo hubo", () => {
+  const m = mailConfirmacionCliente({ numero: 7, items: [{ qty: 1, nombre: "Andino - Unidad", precio_unitario: 2300 }], descuento_pago: 230, total: 2070, envio: { metodo: "retiro" } });
+  assert.match(m.html, /Descuento por transferencia/);
+});

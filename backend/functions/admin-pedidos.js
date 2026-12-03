@@ -20,6 +20,7 @@
 const { sb, sbRpc, obtenerCatalogo, obtenerCupon, cuponYaUsado } = require("../lib/supabase.js");
 const { esAdmin, respuestaNoAutorizado } = require("../lib/admin.js");
 const { itemsConCosto, obtenerCostos } = require("../lib/costos.js");
+const { enviarConfirmacion, enviarAvisoEntregado } = require("../lib/avisos.js");
 const { CONFIG, METODOS_MP, METODOS_PAGO_MANUAL, ESTADOS_ENTREGA, urlTracking, ORIGENES_MANUALES, calcularDescuentosManual, precioTransferencia } = require("../../public/motor.js");
 
 // Un pedido de WhatsApp se guarda a precio de lista: el 10% OFF por
@@ -331,7 +332,18 @@ exports.handler = async (event) => {
       if (!resultado.ok) {
         return { statusCode: 409, headers, body: JSON.stringify({ error: resultado.error || "No se pudo actualizar" }) };
       }
-      return { statusCode: 200, headers, body: JSON.stringify(resultado) };
+      // Cobrado: la confirmación (con el descuento por transferencia, si hubo)
+      // le llega sola al cliente. Si el mail falla, el cobro igual queda hecho.
+      let confirmacion = null;
+      if (accion === "aprobar" && !resultado.ya_procesado && body.avisar !== false) {
+        try {
+          const [pedido] = await sb(`pedidos?id=eq.${encodeURIComponent(id)}&select=*&limit=1`);
+          if (pedido && pedido.cliente_email && await enviarConfirmacion(pedido)) confirmacion = pedido.cliente_email;
+        } catch (err) {
+          console.warn("admin-pedidos: no salió la confirmación:", err.message);
+        }
+      }
+      return { statusCode: 200, headers, body: JSON.stringify({ ...resultado, confirmacion }) };
     }
 
     // Actualizar método de pago de MP o datos de despacho (estado_entrega,
@@ -373,7 +385,7 @@ exports.handler = async (event) => {
         }
 
         try {
-          const [actual] = await sb(`pedidos?id=eq.${encodeURIComponent(id)}&select=id,envio,despachado_en,tracking_url&limit=1`);
+          const [actual] = await sb(`pedidos?id=eq.${encodeURIComponent(id)}&select=id,envio,despachado_en,tracking_url,estado_entrega&limit=1`);
           if (!actual) {
             return { statusCode: 404, headers, body: JSON.stringify({ error: "Pedido inexistente" }) };
           }
@@ -394,6 +406,15 @@ exports.handler = async (event) => {
             headers: { Prefer: "return=representation" },
             body: cambios,
           });
+          // Recién entregado: "¡Tu pedido llegó!" al cliente (una sola vez)
+          let avisado = null;
+          if (cambios.estado_entrega === "entregado" && actual.estado_entrega !== "entregado" && pedido && pedido.cliente_email && body.avisar !== false) {
+            try {
+              if (await enviarAvisoEntregado(pedido)) avisado = pedido.cliente_email;
+            } catch (err) {
+              console.warn("admin-pedidos: no salió el aviso de entregado:", err.message);
+            }
+          }
           return {
             statusCode: 200,
             headers,
@@ -404,6 +425,7 @@ exports.handler = async (event) => {
               tracking_url: pedido.tracking_url,
               despachado_en: pedido.despachado_en,
               envio_costo_real: pedido.envio_costo_real,
+              avisado,
             }),
           };
         } catch (err) {

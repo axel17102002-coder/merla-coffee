@@ -147,7 +147,7 @@ function elegirPago(p) {
         <div class="confirmar__cuerpo">
           <span class="confirmar__ico"><svg><use href="#a-billete"/></svg></span>
           <h3 class="confirmar__titulo">¿Cómo pagó ${escapar(numeroDe(p))}?</h3>
-          <p class="confirmar__texto">Al confirmar se descuenta el stock y se suman los puntos.</p>
+          <p class="confirmar__texto">${p.cliente_email ? `Se descuenta el stock, se suman los puntos y le llega la confirmación a ${escapar(p.cliente_email)}.` : "Se descuenta el stock. El pedido no tiene email: no le llega confirmación."}</p>
         </div>
         <div class="confirmar__botones confirmar__botones--pago">
           <button type="submit" value="transferencia" class="p-btn p-pri" autofocus>Transferencia · ${formato.format(totalConTransferencia(p))}</button>
@@ -1815,8 +1815,8 @@ async function manejarAccionPedido(e) {
   if (action === "marcar-entregado") {
     cargando(boton, true);
     try {
-      await cambiarEstadoEntrega(id, "entregado");
-      toast("✅ Pedido marcado como entregado");
+      const r = await cambiarEstadoEntrega(id, "entregado");
+      toast(r.avisado ? `✅ Entregado · le avisamos a ${r.avisado}` : "✅ Pedido marcado como entregado");
     } catch (err) {
       cargando(boton, false);
       toast(`⚠️ ${err.message}`);
@@ -1927,7 +1927,7 @@ async function manejarAccionPedido(e) {
     if (pagableConTransferencia(pedido)) {
       metodoPago = await elegirPago(pedido);
       if (!metodoPago) return;
-    } else if (!await confirmar("¿Confirmar el cobro? Esto descuenta stock y actualiza puntos.")) return;
+    } else if (!await confirmar(`¿Confirmar el cobro?\n\nSe descuenta el stock y se suman los puntos.${pedido && pedido.cliente_email ? ` Le llega la confirmación por mail a ${pedido.cliente_email}.` : ""}`)) return;
   }
   // Pedido de WhatsApp ya cobrado a precio de lista que se pagó por transferencia
   if (action === "aplicar-transferencia") {
@@ -1955,7 +1955,8 @@ async function manejarAccionPedido(e) {
       mensaje("#panel-message", `✅ Confirmación enviada a ${r.para}`, true);
       return;
     } else {
-      await api("/api/admin-pedidos", { method: "POST", body: JSON.stringify({ accion: action, id, ...(metodoPago ? { metodoPago } : {}) }) });
+      const r = await api("/api/admin-pedidos", { method: "POST", body: JSON.stringify({ accion: action, id, ...(metodoPago ? { metodoPago } : {}) }) });
+      if (action === "aprobar") avisar(r.confirmacion ? `Cobrado · confirmación enviada a ${r.confirmacion}` : "Cobrado");
     }
     await cargarPedidos();
   } catch (err) {
