@@ -4548,7 +4548,7 @@ function actualizarPlaceholderNombre() {
     : productoCategoria === "cafe_bolsa"
       ? "ej. Andino - Bolsa 1/4"
       : "ej. Taza Merla";
-  $("#prod-nombre").placeholder = `Nombre (${ejemplo})`;
+  $("#prod-nombre").placeholder = ejemplo;
 }
 function aplicarTipoProducto(tipo) {
   productoTipo = tipo;
@@ -4557,11 +4557,11 @@ function aplicarTipoProducto(tipo) {
   $("#prod-categoria").hidden = !esSimple;
   // El costo se muestra en ambos: por kilo en café (requerido) y por unidad
   // en los simples (opcional, para ver el margen).
-  $("#prod-costo").hidden = false;
   $("#prod-costo").required = !esSimple;
-  $("#prod-costo").placeholder = esSimple ? "Costo por unidad (opcional)" : "Costo por kilo";
-  $("#prod-precio").hidden = !esSimple;
-  $("#prod-stock").placeholder = esSimple ? "Stock (unidades)" : "Stock (bags)";
+  $("#prod-costo-etq").textContent = esSimple ? "Costo por unidad (opcional)" : "Costo por kilo";
+  $("#prod-precio").closest(".campo").hidden = !esSimple;
+  $("#prod-precio").required = esSimple;
+  $("#prod-stock-etq").textContent = esSimple ? "Stock inicial (unidades)" : "Stock inicial (bags)";
   $("#prod-preview").textContent = "";
   actualizarCamposDescriptivos();
   actualizarPlaceholderNombre();

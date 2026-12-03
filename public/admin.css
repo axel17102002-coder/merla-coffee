@@ -1575,3 +1575,34 @@ body { background: var(--crema); color: var(--texto); -webkit-font-smoothing: an
 .fp__total { display: grid; justify-items: end; }
 .fp__ganancia { font-family: Figtree, Arial, sans-serif; font-size: .72rem; font-weight: 700; color: var(--ok-tx); }
 .fp__ganancia--negativa { color: var(--error-tx); }
+
+/* Alta de producto: pasos con título, campos con etiqueta y aire */
+.alta { gap: 0; padding: 0; max-width: 760px; overflow: hidden; }
+.alta__cabeza { padding: 18px 20px 4px; }
+.alta__titulo { margin: 0; font-family: "Baloo 2", sans-serif; font-size: 1.25rem; color: var(--acento); }
+.alta__ayuda { margin: 2px 0 0; font-size: .84rem; color: var(--gris); }
+.alta__paso { display: grid; gap: 12px; margin: 0; padding: 16px 20px; border: 0; border-top: 1px solid var(--linea); min-width: 0; }
+.alta__paso:first-of-type { border-top: 0; }
+.alta__paso[hidden] { display: none; }
+.alta__paso legend { float: left; width: 100%; padding: 0; margin-bottom: 2px; font-size: .72rem; font-weight: 800; color: var(--gris); text-transform: uppercase; letter-spacing: .06em; }
+.alta__paso legend small { text-transform: none; letter-spacing: 0; font-weight: 600; }
+.alta__paso legend + * { clear: both; }
+.alta__grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.alta .campo { display: grid; gap: 5px; font-size: .82rem; font-weight: 700; color: var(--texto); min-width: 0; }
+.alta .campo[hidden] { display: none; }
+.alta .campo input, .alta .campo textarea { font-weight: 400; font-size: .95rem; padding: 11px 12px; border-radius: 10px; }
+.alta .px-modo { max-width: 460px; }
+.alta .prod-preview { margin: 0; font-size: .82rem; color: var(--acento); font-weight: 600; }
+.alta .prod-preview:empty { display: none; }
+.alta__foto { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.alta__subir { flex: 1 1 260px; }
+.alta__subir input { padding: 14px; }
+.alta__foto .prod-thumb { width: 96px; height: 96px; object-fit: cover; }
+.alta__pie { display: flex; justify-content: flex-end; padding: 14px 20px 18px; border-top: 1px solid var(--linea); background: var(--suave); }
+.cupon-form .alta__crear { padding: 12px 22px; border-radius: 10px; }
+@media (max-width: 560px) {
+  .alta__paso, .alta__cabeza { padding-left: 14px; padding-right: 14px; }
+  .alta__grilla { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .alta__pie { padding: 12px 14px; }
+  .alta__pie .alta__crear { width: 100%; }
+}

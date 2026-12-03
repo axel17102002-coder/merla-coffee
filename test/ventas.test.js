@@ -1,0 +1,54 @@
+// Tests de /api/ventas: lo que una app de finanzas anota de cada pedido
+// aprobado, y que sin la clave no se lee nada. No tocan la red.
+//
+//   node --test
+
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+
+process.env.SUPABASE_URL = "https://base.test";
+process.env.SUPABASE_SECRET_KEY = "clave-de-prueba";
+
+const { ventaDePedido } = require("../backend/lib/ventas.js");
+const { comisionMpDe } = require("../public/motor.js");
+const { RESPALDO } = require("../backend/lib/costos.js");
+const ventas = require("../backend/functions/ventas.js").handler;
+
+const cfg = RESPALDO.cfg || RESPALDO;
+
+const pedidoMp = {
+  id: "p1", numero: 42, creado: "2026-12-01T15:00:00Z", total: 25000,
+  origen: "mercadopago", metodo_pago: "mercadopago", mp_metodo: "credit_card",
+  envio: { metodo: "envio" }, envio_costo: 4000, envio_costo_real: 3500,
+  items: [{ nombre: "Café de especialidad", qty: 2 }],
+};
+
+test("la venta lleva el total cobrado, la comisión de Mercado Pago y lo que salió el envío", () => {
+  const v = ventaDePedido(pedidoMp, cfg);
+  assert.equal(v.total, 25000);
+  assert.equal(v.comision, Math.round(comisionMpDe(pedidoMp, cfg)));
+  assert.equal(v.envio, 3500, "lo pagado de verdad gana sobre lo cobrado");
+  assert.equal(v.canal, "Mercado Pago");
+  assert.equal(v.numero, 42);
+  assert.equal(v.detalle, "2× Café de especialidad");
+});
+
+test("sin Mercado Pago no hay comisión, y con retiro no hay envío", () => {
+  const v = ventaDePedido({ ...pedidoMp, origen: "whatsapp", envio: { metodo: "retiro" } }, cfg);
+  assert.equal(v.comision, 0);
+  assert.equal(v.envio, 0);
+  assert.equal(v.canal, "WhatsApp");
+});
+
+test("sin el costo real anotado, el envío es lo que se cobró", () => {
+  assert.equal(ventaDePedido({ ...pedidoMp, envio_costo_real: null }, cfg).envio, 4000);
+});
+
+test("sin VENTAS_TOKEN está apagada, y con otra clave no se lee nada", async () => {
+  delete process.env.VENTAS_TOKEN;
+  assert.equal((await ventas({ httpMethod: "GET", headers: {} })).statusCode, 503);
+  process.env.VENTAS_TOKEN = "clave-ventas-de-prueba";
+  const otra = await ventas({ httpMethod: "GET", headers: { authorization: "Bearer otra-clave-de-prueba!" } });
+  assert.equal(otra.statusCode, 401);
+  assert.equal((await ventas({ httpMethod: "POST", headers: {} })).statusCode, 405);
+});

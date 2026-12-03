@@ -345,44 +345,75 @@
               </section>
             </div>
           </div>
-          <form class="cupon-form" id="producto-form">
-            <div class="px-modo" id="prod-tipo">
-              <button type="button" class="px-chip px-chip--activo" data-tipo="cafe">☕ Café (por kilo)</button>
-              <button type="button" class="px-chip" data-tipo="simple">🏷️ Producto simple</button>
-            </div>
-            <div class="px-modo" id="prod-categoria" hidden>
-              <button type="button" class="px-chip px-chip--activo" data-categoria="cafe_bolsa">🛍️ Café en bolsa (1/4)</button>
-              <button type="button" class="px-chip" data-categoria="merch">🏷️ Tazas y otros</button>
-            </div>
-            <input id="prod-nombre" placeholder="Nombre (ej. Café en Grano)" maxlength="60" required aria-label="Nombre del producto">
-            <div class="entrega__row">
-              <input id="prod-costo" type="number" min="1" step="1" inputmode="numeric" placeholder="Costo por kilo" required aria-label="Costo por kilo">
-              <input id="prod-precio" type="number" min="1" step="1" inputmode="numeric" placeholder="Precio de venta" aria-label="Precio de venta" hidden>
-              <input id="prod-stock" type="number" min="0" step="1" inputmode="numeric" placeholder="Stock (bags)" aria-label="Stock inicial">
-            </div>
-            <p class="prod-preview" id="prod-preview"></p>
-            <div id="campos-cafe">
-              <div class="entrega__row">
-                <input id="prod-origen" placeholder="Origen (ej. Colombia)" maxlength="60" aria-label="Origen">
-                <input id="prod-region" placeholder="Región" maxlength="80" aria-label="Región">
+          <form class="cupon-form alta" id="producto-form">
+            <header class="alta__cabeza">
+              <h3 class="alta__titulo">Nuevo producto</h3>
+              <p class="alta__ayuda">Se crea oculto: lo publicás desde la lista cuando esté listo.</p>
+            </header>
+
+            <fieldset class="alta__paso">
+              <legend>Tipo</legend>
+              <div class="px-modo" id="prod-tipo">
+                <button type="button" class="px-chip px-chip--activo" data-tipo="cafe">☕ Café (por kilo)</button>
+                <button type="button" class="px-chip" data-tipo="simple">🏷️ Producto simple</button>
               </div>
-              <div class="entrega__row">
-                <input id="prod-variedad" placeholder="Variedad" maxlength="80" aria-label="Variedad">
-                <input id="prod-proceso" placeholder="Proceso" maxlength="60" aria-label="Proceso">
+              <div class="px-modo" id="prod-categoria" hidden>
+                <button type="button" class="px-chip px-chip--activo" data-categoria="cafe_bolsa">🛍️ Café en bolsa (1/4)</button>
+                <button type="button" class="px-chip" data-categoria="merch">🏷️ Tazas y otros</button>
               </div>
-              <div class="entrega__row">
-                <input id="prod-tostador" placeholder="Tostador" maxlength="60" aria-label="Tostador">
-                <input id="prod-sca" placeholder="Puntaje SCA" maxlength="10" aria-label="Puntaje SCA">
+            </fieldset>
+
+            <fieldset class="alta__paso">
+              <legend>Lo básico</legend>
+              <label class="campo campo--ancho">Nombre
+                <input id="prod-nombre" placeholder="ej. Café en Grano" maxlength="60" required>
+              </label>
+              <div class="alta__grilla">
+                <label class="campo"><span id="prod-costo-etq">Costo por kilo</span>
+                  <input id="prod-costo" type="number" min="1" step="1" inputmode="numeric" placeholder="$" required>
+                </label>
+                <label class="campo" hidden>Precio de venta
+                  <input id="prod-precio" type="number" min="1" step="1" inputmode="numeric" placeholder="$">
+                </label>
+                <label class="campo"><span id="prod-stock-etq">Stock inicial (bags)</span>
+                  <input id="prod-stock" type="number" min="0" step="1" inputmode="numeric" placeholder="0">
+                </label>
               </div>
-              <input id="prod-notas" placeholder="Notas separadas por coma (ej. Caramelo, Cítrico)" maxlength="200" aria-label="Notas de cata">
+              <p class="prod-preview" id="prod-preview"></p>
+            </fieldset>
+
+            <fieldset class="alta__paso" id="campos-cafe">
+              <legend>Datos del café <small>(se ven en la ficha de la tienda)</small></legend>
+              <div class="alta__grilla">
+                <label class="campo">Origen<input id="prod-origen" placeholder="ej. Colombia" maxlength="60"></label>
+                <label class="campo">Región<input id="prod-region" placeholder="ej. Huila" maxlength="80"></label>
+                <label class="campo">Variedad<input id="prod-variedad" placeholder="ej. Caturra" maxlength="80"></label>
+                <label class="campo">Proceso<input id="prod-proceso" placeholder="ej. Lavado" maxlength="60"></label>
+                <label class="campo">Tostador<input id="prod-tostador" maxlength="60"></label>
+                <label class="campo">Puntaje SCA<input id="prod-sca" placeholder="ej. 85" maxlength="10"></label>
+              </div>
+              <label class="campo campo--ancho">Notas de sabor
+                <input id="prod-notas" placeholder="Separadas por coma (ej. Caramelo, Cítrico)" maxlength="200">
+              </label>
+            </fieldset>
+
+            <fieldset class="alta__paso">
+              <legend>Presentación</legend>
+              <label class="campo campo--ancho">Descripción
+                <textarea id="prod-descripcion" placeholder="Contá de dónde viene y cómo es en la taza" maxlength="600" rows="3"></textarea>
+              </label>
+              <div class="alta__foto">
+                <label class="prod-foto alta__subir">
+                  <span>📷 Foto del producto <em>(JPG, PNG o WEBP, hasta 5 MB)</em></span>
+                  <input id="prod-imagen" type="file" accept="image/webp,image/jpeg,image/png,image/avif" aria-label="Foto del producto">
+                </label>
+                <img id="prod-thumb" class="prod-thumb" alt="" hidden>
+              </div>
+            </fieldset>
+
+            <div class="alta__pie">
+              <button type="submit" class="alta__crear">Crear producto (oculto)</button>
             </div>
-            <textarea id="prod-descripcion" placeholder="Descripción" maxlength="600" rows="3" aria-label="Descripción"></textarea>
-            <label class="prod-foto">
-              <span>📷 Foto del producto</span>
-              <input id="prod-imagen" type="file" accept="image/webp,image/jpeg,image/png,image/avif" aria-label="Foto del producto">
-            </label>
-            <img id="prod-thumb" class="prod-thumb" alt="" hidden>
-            <button type="submit">Crear producto (oculto)</button>
           </form>
         </div>
 
