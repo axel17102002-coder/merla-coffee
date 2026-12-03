@@ -128,6 +128,40 @@ function confirmar(texto, { titulo, boton, peligro, icono } = {}) {
   });
 }
 
+// Monto con el 10% OFF por transferencia de un pedido de WhatsApp (sobre los
+// productos, no sobre el flete). Misma cuenta que el servidor
+// (cambiosPorTransferencia en admin-pedidos.js) y que la tienda.
+function totalConTransferencia(p) {
+  const envio = Math.max(0, Number(p.envio_costo) || 0);
+  return precioTransferencia((Number(p.total) || 0) - envio) + envio;
+}
+const pagableConTransferencia = (p) => p && p.origen === "whatsapp" && !(Number(p.descuento_pago) > 0) && totalConTransferencia(p) < (Number(p.total) || 0);
+
+// "Marcar cobrado" en un pedido de WhatsApp: ¿pagó por transferencia (con el
+// 10% OFF) o por otro medio (precio de lista)? Devuelve la clave o null.
+function elegirPago(p) {
+  return new Promise((resolver) => {
+    const dlg = document.createElement("dialog");
+    dlg.className = "dlg confirmar";
+    dlg.innerHTML = `<form method="dialog">
+        <div class="confirmar__cuerpo">
+          <span class="confirmar__ico"><svg><use href="#a-billete"/></svg></span>
+          <h3 class="confirmar__titulo">¿Cómo pagó ${escapar(numeroDe(p))}?</h3>
+          <p class="confirmar__texto">Al confirmar se descuenta el stock y se suman los puntos.</p>
+        </div>
+        <div class="confirmar__botones confirmar__botones--pago">
+          <button type="submit" value="transferencia" class="p-btn p-pri" autofocus>Transferencia · ${formato.format(totalConTransferencia(p))}</button>
+          <button type="submit" value="otro" class="p-btn p-sec">Otro medio · ${formato.format(p.total || 0)}</button>
+          <button type="submit" value="" class="p-btn p-texto">Volver</button>
+        </div>
+      </form>`;
+    document.body.appendChild(dlg);
+    dlg.addEventListener("close", () => { resolver(dlg.returnValue || null); dlg.remove(); });
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(""); });
+    dlg.showModal();
+  });
+}
+
 // Lugar reservado mientras carga (en vez de "Cargando…")
 function esqueleto(n = 3, variante = "") {
   return `<div class="esq" aria-hidden="true">${`<div class="esq__fila${variante ? ` esq__fila--${variante}` : ""}"></div>`.repeat(n)}</div>`;
@@ -503,7 +537,10 @@ function filaPedido(p) {
         <span class="fp__entrega">${escapar(resumenEntrega(p))}</span>
         <span class="fp__edad"${demorado ? ' title="Hace más de 48 h que está cobrado"' : ""}>${demorado ? "⚠️ " : ""}${escapar(hace(p.creado))}</span>
       </span>
-      <strong class="fp__total">${formato.format(p.total || 0)}</strong>
+      <strong class="fp__total">${formato.format(p.total || 0)}${(() => {
+        const g = etapa !== "carrito" && etapa !== "cerrado" ? costoYGanancia(p) : null;
+        return g ? `<small class="fp__ganancia${g.margen < 0 ? " fp__ganancia--negativa" : ""}" title="Costo ${formato.format(Math.round(g.costo + g.comision))}">gana ${formato.format(Math.round(g.margen))}</small>` : "";
+      })()}</strong>
       <span class="fp__accion">${accionPrincipal(p, etapa)}</span>
     </article>`;
 }
@@ -597,10 +634,12 @@ function tarjetaPedido(p) {
         <span class="pedido__email">${escapar(p.cliente_email || "Sin email")}</span>
         <strong>${formato.format(p.total)}</strong>
       </div>
+      ${bloqueGanancia(p)}
       ${bloqueContacto(p)}
       ${cliente}${pago}${cupon}${puntos}${entrega}${estadoMail}${selectorMetodoMp(p)}${panelDespacho(p)}
       <div class="pedido__actions">
         <button class="p-btn p-texto" data-action="eliminar" data-id="${escapar(p.id)}" title="Eliminar pedido"><svg class="ico"><use href="#a-tacho"/></svg>Eliminar</button>
+        ${p.estado === "aprobado" && pagableConTransferencia(p) ? `<button class="p-btn p-sec" data-action="aplicar-transferencia" data-id="${escapar(p.id)}" title="Si lo pagó por transferencia: aplica el 10% OFF"><svg class="ico"><use href="#a-billete"/></svg>Pagó por transferencia</button>` : ""}
         ${cancelable ? `<button class="p-btn p-peligro" data-action="cancelar" title="Cancelar este pedido ya cobrado: revierte puntos, cupón y stock"><svg class="ico"><use href="#a-ban"/></svg>Cancelar</button>` : ""}
         ${p.cliente_email && p.estado !== "cancelado" ? `<button class="p-btn p-sec" data-action="mail" data-id="${escapar(p.id)}" title="Enviar confirmación por mail"><svg class="ico"><use href="#a-mail"/></svg>${p.confirmacion_enviada ? "Reenviar" : "Confirmación"}</button>` : ""}
         ${aprobable ? `<button class="p-btn p-peligro" data-action="rechazar" data-id="${escapar(p.id)}"><svg class="ico"><use href="#a-ban"/></svg>Rechazar</button>
@@ -969,7 +1008,7 @@ function contribucionPedido(p) {
   let costo = 0, revSinCosto = 0;
   for (const it of p.items || []) {
     const c = costos[it.producto_id];
-    const unidades = Number(it.unidades) || 0;
+    const unidades = unidadesDeItem(it);
     const qty = Number(it.qty) || 0;
     const rev = (Number(it.precio_unitario) || 0) * qty;
     const esPack = qty > 0 && unidades / qty > 1;
@@ -985,7 +1024,27 @@ function contribucionPedido(p) {
   // Comisión de Mercado Pago: solo los pedidos cobrados por ese medio, con el %
   // del método con que se pagó (o el promedio si no se sabe). Ver motor.js.
   const comision = comisionMpDe(p, cfgComisionMp);
-  return { margen: ingresoProducto - costo - comision, revSinCosto };
+  return { margen: ingresoProducto - costo - comision, revSinCosto, costo, comision, ingresoProducto };
+}
+
+// Costo y ganancia de un pedido, en pesos, para la lista y el detalle. El
+// envío no cuenta (se le paga al correo). Null si no hay costos cargados.
+function costoYGanancia(p) {
+  if (!costosPorProducto && !(p.items || []).some((it) => it.costo_linea != null)) return null;
+  const r = contribucionPedido(p);
+  const pct = r.ingresoProducto > 0 ? Math.round((r.margen / r.ingresoProducto) * 100) : null;
+  return { ...r, pct, incompleto: r.revSinCosto > 0 };
+}
+
+function bloqueGanancia(p) {
+  const g = costoYGanancia(p);
+  if (!g) return "";
+  return `<div class="ganancia${g.margen < 0 ? " ganancia--negativa" : ""}">
+      <div><small>Costo</small><strong>${formato.format(Math.round(g.costo + g.comision))}</strong>
+        ${g.comision > 0 ? `<span>incluye ${formato.format(Math.round(g.comision))} de comisión de Mercado Pago</span>` : ""}</div>
+      <div><small>Ganancia</small><strong>${formato.format(Math.round(g.margen))}</strong>${g.pct != null ? `<span>${g.pct}% de lo cobrado en productos</span>` : ""}</div>
+      ${g.incompleto ? `<p class="ganancia__aviso">⚠️ Hay productos sin costo cargado: la ganancia real es menor.</p>` : ""}
+    </div>`;
 }
 
 function calcularInsights(pedidos) {
@@ -1854,7 +1913,29 @@ async function manejarAccionPedido(e) {
     if (!await confirmar(pregunta)) return;
   }
   if (action === "rechazar" && !await confirmar("¿Rechazar este pedido pendiente?")) return;
-  if (action === "aprobar" && !await confirmar("¿Confirmar el cobro? Esto descuenta stock y actualiza puntos.")) return;
+  let metodoPago = null;
+  if (action === "aprobar") {
+    const pedido = buscarPedido(id);
+    if (pagableConTransferencia(pedido)) {
+      metodoPago = await elegirPago(pedido);
+      if (!metodoPago) return;
+    } else if (!await confirmar("¿Confirmar el cobro? Esto descuenta stock y actualiza puntos.")) return;
+  }
+  // Pedido de WhatsApp ya cobrado a precio de lista que se pagó por transferencia
+  if (action === "aplicar-transferencia") {
+    const pedido = buscarPedido(id);
+    if (!pedido || !await confirmar(`¿Aplicar el descuento por transferencia a ${numeroDe(pedido)}?\n\nEl total pasa de ${formato.format(pedido.total || 0)} a ${formato.format(totalConTransferencia(pedido))} y se ajustan los puntos que sumó.`, { boton: "Aplicar descuento" })) return;
+    cargando(boton, true);
+    try {
+      await api("/api/admin-pedidos", { method: "POST", body: JSON.stringify({ accion: "transferencia", id }) });
+      await cargarPedidos();
+      avisar(`${numeroDe(pedido)}: cobrado por transferencia`);
+    } catch (err) {
+      mensaje("#panel-message", `⚠️ ${err.message}`);
+      cargando(boton, false);
+    }
+    return;
+  }
   if (action === "mail" && !await confirmar("¿Enviar el mail de confirmación al cliente?")) return;
   cargando(boton, true);
   try {
@@ -1866,7 +1947,7 @@ async function manejarAccionPedido(e) {
       mensaje("#panel-message", `✅ Confirmación enviada a ${r.para}`, true);
       return;
     } else {
-      await api("/api/admin-pedidos", { method: "POST", body: JSON.stringify({ accion: action, id }) });
+      await api("/api/admin-pedidos", { method: "POST", body: JSON.stringify({ accion: action, id, ...(metodoPago ? { metodoPago } : {}) }) });
     }
     await cargarPedidos();
   } catch (err) {

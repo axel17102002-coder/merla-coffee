@@ -155,6 +155,13 @@ una regla de precio/punto, va acá y aplica en ambos lados a la vez.
   tokens `--tienda-*` de `admin.css` (la tienda es siempre clara) y separa las
   notas con la misma regla que `separarNotas` (`backend/lib/supabase.js`): por
   ";" o, si no hay ninguno, por comas. Si cambiás una, cambiá la otra.
+- **WhatsApp por transferencia**: el pedido de WhatsApp se guarda a precio de
+  lista. Al "Marcar cobrado" el panel pregunta cómo pagó; con transferencia,
+  `cambiosPorTransferencia` (`admin-pedidos.js`) baja el total con el 10% OFF
+  (solo productos, no flete) y recalcula los puntos ANTES de aprobar. A uno ya
+  cobrado se le aplica con "Pagó por transferencia" (`accion: "transferencia"`,
+  descuenta los puntos de más). Cada pedido muestra costo y ganancia
+  (`costoYGanancia`, misma cuenta que la contribución de Insights).
 - **Pedidos cargados a mano** (`/admin → + Nuevo pedido`, canales en
   `ORIGENES_MANUALES`): el precio lo fija el admin, no el motor, y suman puntos
   solo si tienen email. Los descuentos son opcionales (`calcularDescuentosManual`). El cron no los borra ni les manda recordatorio aunque estén pendientes.

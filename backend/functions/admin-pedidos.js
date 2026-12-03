@@ -3,7 +3,11 @@
 //   GET                      → { pedidos: [...] }  (todos, más nuevos primero)
 //   GET ?q=<texto>           → busca por número de pedido o email (contra la base)
 //   GET ?limite=<n>          → cuántos traer (200 por defecto, 2000 máximo)
-//   POST { accion, id }      → aprobar/rechazar un pedido de WhatsApp o manual
+//   POST { accion, id, metodoPago? } → aprobar/rechazar un pedido de WhatsApp o manual
+//                              (aprobar con metodoPago "transferencia" aplica el 10% OFF)
+//   POST { accion: "transferencia", id }
+//                            → a un pedido de WhatsApp ya cobrado le aplica el 10% OFF
+//                              por transferencia (y ajusta los puntos que sumó)
 //   POST { accion: "cancelar", id, devolverStock }
 //                            → cancela un pedido ya cobrado (cualquier canal): revierte
 //                              puntos, libera el cupón y, si se pide, devuelve el stock
@@ -16,7 +20,32 @@
 const { sb, sbRpc, obtenerCatalogo, obtenerCupon, cuponYaUsado } = require("../lib/supabase.js");
 const { esAdmin, respuestaNoAutorizado } = require("../lib/admin.js");
 const { itemsConCosto, obtenerCostos } = require("../lib/costos.js");
-const { CONFIG, METODOS_MP, METODOS_PAGO_MANUAL, ESTADOS_ENTREGA, urlTracking, ORIGENES_MANUALES, calcularDescuentosManual } = require("../../public/motor.js");
+const { CONFIG, METODOS_MP, METODOS_PAGO_MANUAL, ESTADOS_ENTREGA, urlTracking, ORIGENES_MANUALES, calcularDescuentosManual, precioTransferencia } = require("../../public/motor.js");
+
+// Un pedido de WhatsApp se guarda a precio de lista: el 10% OFF por
+// transferencia recién se sabe al cobrarlo. Devuelve los campos con el
+// descuento aplicado sobre los productos (no sobre el flete) y los puntos
+// recalculados sobre lo que realmente se pagó. Null si no corresponde.
+function cambiosPorTransferencia(pedido, redondeo) {
+  if (!pedido || pedido.origen !== "whatsapp" || Number(pedido.descuento_pago) > 0) return null;
+  const envio = Math.max(0, Number(pedido.envio_costo) || 0);
+  const productos = (Number(pedido.total) || 0) - envio;
+  if (productos <= 0) return null;
+  const conDescuento = precioTransferencia(productos, Number(redondeo) || CONFIG.transferencia.redondeo);
+  const descuento = productos - conDescuento;
+  if (descuento <= 0) return null;
+  return {
+    total: conDescuento + envio,
+    descuento_pago: descuento,
+    metodo_pago: "transferencia",
+    puntos_ganados: pedido.cliente_email ? Math.floor(conDescuento / 100) * CONFIG.fidelidad.puntosPorCien : 0,
+  };
+}
+
+async function traerPedidoParaCobro(id) {
+  const [pedido] = await sb(`pedidos?id=eq.${encodeURIComponent(id)}&select=id,origen,estado,total,envio_costo,descuento_pago,cliente_email,puntos_ganados&limit=1`);
+  return pedido || null;
+}
 
 const CAMPOS = "id,numero,origen,items,total,descuento_cantidad,cupon,descuento_cupon,cliente_email,estado,creado,puntos_ganados,puntos_canjeados,envio,envio_costo";
 
@@ -248,8 +277,54 @@ exports.handler = async (event) => {
         return { statusCode, headers, body: JSON.stringify(cuerpo) };
       }
       const { accion, id } = body;
+
+      // Cobrado por transferencia después de aprobado: corrige total y puntos
+      if (accion === "transferencia") {
+        const pedido = id && await traerPedidoParaCobro(id);
+        if (!pedido || pedido.estado !== "aprobado") {
+          return { statusCode: 409, headers, body: JSON.stringify({ error: "Solo se puede en un pedido ya cobrado" }) };
+        }
+        const { cfg } = await obtenerCostos();
+        const cambios = cambiosPorTransferencia(pedido, cfg && cfg.redondeoTransferencia);
+        if (!cambios) {
+          return { statusCode: 409, headers, body: JSON.stringify({ error: "Este pedido ya tiene el descuento o no es de WhatsApp" }) };
+        }
+        await sb(`pedidos?id=eq.${encodeURIComponent(id)}`, { method: "PATCH", body: { ...cambios, actualizado: new Date().toISOString() } });
+        // Los puntos ya se sumaron con el monto viejo: se descuenta la diferencia
+        const sobran = (Number(pedido.puntos_ganados) || 0) - cambios.puntos_ganados;
+        if (pedido.cliente_email && sobran > 0) {
+          const email = String(pedido.cliente_email).trim().toLowerCase();
+          const [cliente] = await sb(`clientes?email=eq.${encodeURIComponent(email)}&select=puntos&limit=1`);
+          if (cliente) {
+            await sb(`clientes?email=eq.${encodeURIComponent(email)}`, {
+              method: "PATCH",
+              body: { puntos: Math.max(0, (Number(cliente.puntos) || 0) - sobran) },
+            });
+          }
+        }
+        return { statusCode: 200, headers, body: JSON.stringify({ ok: true, ...cambios }) };
+      }
+
       if (!id || !["aprobar", "rechazar"].includes(accion)) {
         return { statusCode: 400, headers, body: JSON.stringify({ error: "Acción inválida" }) };
+      }
+      // Al cobrar se elige cómo pagó: con transferencia, el pedido de WhatsApp
+      // pasa al precio con descuento ANTES de aprobar (así los puntos salen bien)
+      if (accion === "aprobar" && body.metodoPago) {
+        if (!METODOS_PAGO_MANUAL.some((m) => m.clave === body.metodoPago)) {
+          return { statusCode: 400, headers, body: JSON.stringify({ error: "Método de pago inválido" }) };
+        }
+        const pedido = await traerPedidoParaCobro(id);
+        if (pedido && pedido.estado === "pendiente") {
+          const { cfg } = await obtenerCostos();
+          const cambios = body.metodoPago === "transferencia"
+            ? cambiosPorTransferencia(pedido, cfg && cfg.redondeoTransferencia)
+            : null;
+          await sb(`pedidos?id=eq.${encodeURIComponent(id)}`, {
+            method: "PATCH",
+            body: cambios || { metodo_pago: body.metodoPago },
+          });
+        }
       }
       const rpc = accion === "aprobar" ? "aprobar_pedido_manual" : "rechazar_pedido_manual";
       const resultado = await sbRpc(rpc, { p_pedido_id: id });
@@ -381,3 +456,5 @@ exports.handler = async (event) => {
     return { statusCode: 502, headers, body: JSON.stringify({ error: "No se pudieron gestionar los pedidos" }) };
   }
 };
+
+module.exports.cambiosPorTransferencia = cambiosPorTransferencia;

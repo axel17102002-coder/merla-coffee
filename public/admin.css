@@ -1556,3 +1556,22 @@ body { background: var(--crema); color: var(--texto); -webkit-font-smoothing: an
 .vp-card__precio { display: grid; margin: 2px 0 0; font-size: .74rem; color: var(--tienda-gris); }
 .vp-card__precio b { font-family: "Baloo 2", sans-serif; font-size: 1.1rem; color: var(--tienda-verde); }
 .vp-card__precio small { font-size: .68rem; font-weight: 700; color: var(--tienda-caramelo); }
+
+/* "¿Cómo pagó?": opciones una debajo de otra */
+.confirmar__botones--pago { flex-direction: column; align-items: stretch; }
+.confirmar__botones--pago .p-btn { width: 100%; justify-content: center; }
+
+/* Costo y ganancia de cada pedido */
+.ganancia { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 10px; }
+.ganancia > div { display: grid; align-content: start; gap: 1px; padding: 10px 12px; border-radius: 12px; background: var(--suave); border: 1px solid var(--linea); }
+.ganancia small { font-size: .66rem; font-weight: 800; color: var(--gris); text-transform: uppercase; letter-spacing: .05em; }
+.ganancia strong { font-family: "Baloo 2", sans-serif; font-size: 1.2rem; line-height: 1.2; color: var(--texto); }
+.ganancia > div:nth-child(2) { background: var(--ok-bg); border-color: var(--ok-borde); }
+.ganancia > div:nth-child(2) strong { color: var(--ok-tx); }
+.ganancia span { font-size: .74rem; color: var(--gris); }
+.ganancia--negativa > div:nth-child(2) { background: var(--error-bg); border-color: var(--error-borde); }
+.ganancia--negativa > div:nth-child(2) strong { color: var(--error-tx); }
+.ganancia__aviso { grid-column: 1 / -1; margin: 0; font-size: .78rem; color: var(--aviso-tx); }
+.fp__total { display: grid; justify-items: end; }
+.fp__ganancia { font-family: Figtree, Arial, sans-serif; font-size: .72rem; font-weight: 700; color: var(--ok-tx); }
+.fp__ganancia--negativa { color: var(--error-tx); }

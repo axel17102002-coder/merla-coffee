@@ -507,3 +507,22 @@ test("PATCH rechaza un estado de entrega inválido", async () => {
   });
   assert.equal(r.statusCode, 400);
 });
+
+// ===== Pedido de WhatsApp cobrado por transferencia =====
+const { cambiosPorTransferencia } = require("../backend/functions/admin-pedidos.js");
+const { CONFIG: CONFIG_MOTOR } = require("../public/motor.js");
+
+test("cobrar un pedido de WhatsApp por transferencia aplica el 10% solo a los productos y recalcula los puntos", () => {
+  const pedido = { origen: "whatsapp", total: 21500, envio_costo: 1500, descuento_pago: 0, cliente_email: "ana@test.com" };
+  const c = cambiosPorTransferencia(pedido, 10);
+  assert.equal(c.total, 18000 + 1500); // 20.000 de productos → 18.000; el flete no se toca
+  assert.equal(c.descuento_pago, 2000);
+  assert.equal(c.metodo_pago, "transferencia");
+  assert.equal(c.puntos_ganados, Math.floor(18000 / 100) * CONFIG_MOTOR.fidelidad.puntosPorCien);
+});
+
+test("el descuento por transferencia no se aplica dos veces ni a otros canales", () => {
+  assert.equal(cambiosPorTransferencia({ origen: "whatsapp", total: 10000, descuento_pago: 1000 }, 10), null);
+  assert.equal(cambiosPorTransferencia({ origen: "mercadopago", total: 10000 }, 10), null);
+  assert.equal(cambiosPorTransferencia({ origen: "whatsapp", total: 10000, cliente_email: null }, 10).puntos_ganados, 0);
+});
