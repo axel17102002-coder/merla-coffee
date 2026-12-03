@@ -216,10 +216,17 @@ function aplicarTema(tema) {
 }
 
 async function api(url, opciones = {}) {
-  const res = await fetch(url, {
-    ...opciones,
-    headers: { "Content-Type": "application/json", "X-Admin-Token": token(), ...(opciones.headers || {}) },
-  });
+  let res;
+  try {
+    res = await fetch(url, {
+      ...opciones,
+      headers: { "Content-Type": "application/json", "X-Admin-Token": token(), ...(opciones.headers || {}) },
+    });
+  } catch {
+    // "Failed to fetch": el pedido no llegó al servidor (sin conexión, se cortó
+    // la red o la página quedó abierta en otra dirección). Dicho en criollo:
+    throw new Error("No se pudo conectar con el servidor. Revisá la conexión a internet, recargá el panel y probá de nuevo.");
+  }
   const data = await res.json().catch(() => ({}));
   // Clave vieja o cambiada (por ejemplo, una sesión guardada): volver al login
   if (res.status === 401 && !$("#panel").hidden) {

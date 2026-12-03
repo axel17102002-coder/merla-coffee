@@ -10,15 +10,14 @@ process.env.SUPABASE_URL = "https://base.test";
 process.env.SUPABASE_SECRET_KEY = "clave-de-prueba";
 
 const { ventaDePedido } = require("../backend/lib/ventas.js");
-const { comisionMpDe } = require("../public/motor.js");
-const { RESPALDO } = require("../backend/lib/costos.js");
 const ventas = require("../backend/functions/ventas.js").handler;
 
-const cfg = RESPALDO.cfg || RESPALDO;
+// Los % de Mercado Pago salen de la base; acá, unos de ejemplo.
+const cfg = { comisionMp: 6, comisionMpMetodos: { credito: 8, debito: 0 } };
 
 const pedidoMp = {
   id: "p1", numero: 42, creado: "2026-12-01T15:00:00Z", total: 25000,
-  origen: "mercadopago", metodo_pago: "mercadopago", mp_metodo: "credit_card",
+  origen: "mercadopago", metodo_pago: "mercadopago", mp_metodo: "credito",
   envio: { metodo: "envio" }, envio_costo: 4000, envio_costo_real: 3500,
   items: [{ nombre: "Café de especialidad", qty: 2 }],
 };
@@ -26,7 +25,7 @@ const pedidoMp = {
 test("la venta lleva el total cobrado, la comisión de Mercado Pago y lo que salió el envío", () => {
   const v = ventaDePedido(pedidoMp, cfg);
   assert.equal(v.total, 25000);
-  assert.equal(v.comision, Math.round(comisionMpDe(pedidoMp, cfg)));
+  assert.equal(v.comision, 2000, "8 % de crédito sobre el total, envío incluido");
   assert.equal(v.envio, 3500, "lo pagado de verdad gana sobre lo cobrado");
   assert.equal(v.canal, "Mercado Pago");
   assert.equal(v.numero, 42);
@@ -38,6 +37,10 @@ test("sin Mercado Pago no hay comisión, y con retiro no hay envío", () => {
   assert.equal(v.comision, 0);
   assert.equal(v.envio, 0);
   assert.equal(v.canal, "WhatsApp");
+});
+
+test("un método sin % propio paga el promedio de Mercado Pago", () => {
+  assert.equal(ventaDePedido({ ...pedidoMp, mp_metodo: "debito" }, cfg).comision, 1500);
 });
 
 test("sin el costo real anotado, el envío es lo que se cobró", () => {

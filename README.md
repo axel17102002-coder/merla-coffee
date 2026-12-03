@@ -48,7 +48,7 @@ wrangler.toml      configuración de Cloudflare (assets, cron, vars)
 
 1. Entrá a [dash.cloudflare.com](https://dash.cloudflare.com) → **Workers & Pages** → **Create** → **Import a repository** y elegí `merla-coffee`.
 2. Build command: `echo listo` (no hay build). Deploy command: `npx wrangler deploy` (el default). Toda la configuración real está en `wrangler.toml`.
-3. En el proyecto → **Settings → Variables and Secrets** cargá como **Secret**: `SUPABASE_SECRET_KEY`, `ADMIN_TOKEN`, `MP_ACCESS_TOKEN` y `BREVO_API_KEY`. Después **Retry deployment**.
+3. En el proyecto → **Settings → Variables and Secrets** cargá como **Secret**: `SUPABASE_SECRET_KEY`, `ADMIN_TOKEN`, `MP_ACCESS_TOKEN` y `BREVO_API_KEY` (y `VENTAS_TOKEN` si conectás una app de finanzas: ver [Ventas para una app de finanzas](#ventas-para-una-app-de-finanzas)). Después **Retry deployment**.
 4. Cada push a `main` publica solo. La URL queda tipo `https://merla-coffee.<tu-cuenta>.workers.dev` (el webhook de Mercado Pago la detecta automáticamente).
 
 La web llama al backend por `/api/<funcion>` y `src/worker.js` lo rutea al archivo correspondiente de `backend/functions/`.
@@ -150,6 +150,20 @@ Lo que la web ya trae para vincularla con **Google Merchant Center** y **Meta (F
 - **Verificación del dominio**: pegar en `wrangler.toml` el código de la opción "etiqueta HTML" (solo el valor de `content`): `GOOGLE_SITE_VERIFICATION` y `META_DOMAIN_VERIFICATION`. Alternativa sin tocar código: el registro TXT que ofrecen ambos paneles, cargado en el DNS de Cloudflare.
 - **Políticas y contacto**: `/politicas` (envíos, pagos, cambios y devoluciones, botón de arrepentimiento, privacidad). Google Merchant la exige. Si cambia cómo se vende, actualizarla.
 - **Eventos**: el Pixel de Meta y GA4 ya mandan `ViewContent`, `AddToCart`, `InitiateCheckout` y `Purchase` con el id de producto del feed, solo si el visitante aceptó las cookies.
+
+## Ventas para una app de finanzas
+
+`GET /api/ventas?desde=AAAA-MM-DD` devuelve los pedidos **aprobados** desde esa fecha (sin `desde`, el último mes) para que una app de finanzas, como Fino, los anote sola como ingresos del negocio:
+
+```json
+{ "moneda": "ARS", "desde": "2026-12-01", "completo": true,
+  "ventas": [{ "id": "…", "numero": 42, "fecha": "2026-12-01T15:00:00Z", "total": 25000,
+               "canal": "Mercado Pago", "comision": 2000, "envio": 3500, "detalle": "2× Café…" }] }
+```
+
+- `comision`: lo que se lleva Mercado Pago, con los % de **Costos** (0 si no se cobró por MP).
+- `envio`: lo que salió el envío (el costo real si está cargado, si no lo que se cobró; 0 si retiró).
+- Es **solo lectura** y pide su propia clave, no la de administración: `Authorization: Bearer <VENTAS_TOKEN>`. Cargá `VENTAS_TOKEN` como **Secret** en Cloudflare con la clave que genera la app (sin el secreto, la dirección responde 503). Para cortarle el acceso, cambiala o borrala.
 
 ## Envío (Zipnova y/o Andreani)
 

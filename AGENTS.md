@@ -263,5 +263,11 @@ una regla de precio/punto, va acá y aplica en ambos lados a la vez.
   (`seguimiento`, `recompra`, `b2b`, `puntos`, `vip`). `clientes.email` ahora es
   opcional para cargar leads sin mail (sin romper Club Merla); las notas viven en
   `cliente_interacciones`. Migración: `migracion-crm.sql`.
+- **Ventas para finanzas** (`backend/lib/ventas.js`, `/api/ventas`): solo
+  lectura de los pedidos aprobados desde `?desde=`, con `comision` (de
+  `comisionMpDe`) y `envio` (`envio_costo_real ?? envio_costo`, 0 con retiro).
+  Auth propia: `Authorization: Bearer <VENTAS_TOKEN>` por `timingSafeEqual`,
+  nunca `X-Admin-Token` (a una app externa no se le da la clave de admin); sin
+  el secreto responde 503. Pagina de a 1000. Tests: `test/ventas.test.js`.
 - **Sin credenciales de un servicio no se rompe nada**: mails (Brevo) y envío a
   domicilio (Zipnova) se degradan con aviso; el resto sigue funcionando.
