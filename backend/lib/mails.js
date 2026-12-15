@@ -95,6 +95,7 @@ function resumen(pedido) {
   if (pedido.descuento_cantidad) desc.push(`<tr><td style="padding:4px 0;color:${CARAMELO};">Descuento por cantidad</td><td style="padding:4px 0;text-align:right;color:${CARAMELO};">-${pesos(pedido.descuento_cantidad)}</td></tr>`);
   if (pedido.descuento_cupon) desc.push(`<tr><td style="padding:4px 0;color:${CARAMELO};">Cupón ${escapar(pedido.cupon)}</td><td style="padding:4px 0;text-align:right;color:${CARAMELO};">-${pesos(pedido.descuento_cupon)}</td></tr>`);
   if (pedido.descuento_pago) desc.push(`<tr><td style="padding:4px 0;color:${CARAMELO};">Descuento por transferencia</td><td style="padding:4px 0;text-align:right;color:${CARAMELO};">-${pesos(pedido.descuento_pago)}</td></tr>`);
+  if (Number(pedido.ajuste)) desc.push(`<tr><td style="padding:4px 0;color:${CARAMELO};">${escapar(pedido.ajuste_motivo || "Ajuste")}</td><td style="padding:4px 0;text-align:right;color:${CARAMELO};">${Number(pedido.ajuste) < 0 ? "-" : "+"}${pesos(Math.abs(Number(pedido.ajuste)))}</td></tr>`);
   if (pedido.descuento_puntos) desc.push(`<tr><td style="padding:4px 0;color:${CARAMELO};">Canje de puntos</td><td style="padding:4px 0;text-align:right;color:${CARAMELO};">-${pesos(pedido.descuento_puntos)}</td></tr>`);
   if (Number(pedido.envio_costo) > 0) {
     const labelEnvio = pedido.envio && pedido.envio.transportista

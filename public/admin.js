@@ -162,6 +162,75 @@ function elegirPago(p) {
   });
 }
 
+// "Ajustar monto": cuánto se cobró de verdad y por qué. Devuelve
+// { total, motivo } o null si se cancela.
+const MOTIVOS_AJUSTE = ["Cupón que me olvidé de aplicar", "Descuento a conocido/a", "Redondeo", "Cobré de más, lo devolví"];
+function pedirAjuste(p) {
+  return new Promise((resolver) => {
+    const envio = Math.max(0, Number(p.envio_costo) || 0);
+    const dlg = document.createElement("dialog");
+    dlg.className = "dlg confirmar ajuste";
+    dlg.innerHTML = `<form method="dialog">
+        <div class="confirmar__cuerpo">
+          <span class="confirmar__ico"><svg><use href="#a-editar"/></svg></span>
+          <h3 class="confirmar__titulo">Ajustar lo cobrado en ${escapar(numeroDe(p))}</h3>
+          <p class="confirmar__texto">Hoy figura <strong>${formato.format(p.total || 0)}</strong>. Poné lo que de verdad cobraste; ${p.cliente_email ? "los puntos del cliente se corrigen solos." : "el pedido no tiene email, así que no hay puntos que corregir."}</p>
+          <label class="ajuste__campo">Monto cobrado
+            <input type="number" min="${envio}" step="1" inputmode="numeric" data-ajuste-total value="${Number(p.total) || 0}" required>
+          </label>
+          <div class="ajuste__rapido">
+            <button type="button" class="ajuste__chip" data-ajuste-pct="10">−10%</button>
+            <button type="button" class="ajuste__chip" data-ajuste-pct="15">−15%</button>
+            <button type="button" class="ajuste__chip" data-ajuste-pct="20">−20%</button>
+          </div>
+          <p class="ajuste__dif" data-ajuste-dif></p>
+          <label class="ajuste__campo">Motivo <small>(queda anotado en el pedido)</small>
+            <input data-ajuste-motivo maxlength="120" list="ajuste-motivos" required placeholder="ej. Cupón que me olvidé de aplicar">
+            <datalist id="ajuste-motivos">${MOTIVOS_AJUSTE.map((m) => `<option value="${escapar(m)}">`).join("")}</datalist>
+          </label>
+          <div class="ajuste__rapido">${MOTIVOS_AJUSTE.slice(0, 2).map((m) => `<button type="button" class="ajuste__chip" data-ajuste-motivo-rapido="${escapar(m)}">${escapar(m)}</button>`).join("")}</div>
+        </div>
+        <div class="confirmar__botones">
+          <button type="button" value="no" class="p-btn p-sec" data-ajuste-volver>Volver</button>
+          <button type="submit" value="si" class="p-btn p-pri">Guardar monto</button>
+        </div>
+      </form>`;
+    document.body.appendChild(dlg);
+    const total = dlg.querySelector("[data-ajuste-total]");
+    const motivo = dlg.querySelector("[data-ajuste-motivo]");
+    const dif = () => {
+      const n = Math.round(Number(total.value));
+      const d = n - (Number(p.total) || 0);
+      dlg.querySelector("[data-ajuste-dif]").textContent = !Number.isFinite(n) || !d ? "" : `${d < 0 ? "Descuento" : "Recargo"} de ${formato.format(Math.abs(d))}`;
+    };
+    total.addEventListener("input", dif);
+    let resultado = null;
+    dlg.addEventListener("click", (e) => {
+      if (e.target === dlg || e.target.closest("[data-ajuste-volver]")) return dlg.close();
+      const pct = e.target.closest("[data-ajuste-pct]");
+      if (pct) {
+        const productos = (Number(p.total) || 0) - envio;
+        total.value = Math.round(productos * (1 - Number(pct.dataset.ajustePct) / 100)) + envio;
+        dif();
+      }
+      const rapido = e.target.closest("[data-ajuste-motivo-rapido]");
+      if (rapido) motivo.value = rapido.dataset.ajusteMotivoRapido;
+    });
+    dlg.querySelector("form").addEventListener("submit", (e) => {
+      const n = Math.round(Number(total.value));
+      if (!Number.isFinite(n) || n === (Number(p.total) || 0) || !motivo.value.trim()) {
+        e.preventDefault();
+        (!motivo.value.trim() ? motivo : total).focus();
+        return;
+      }
+      resultado = { total: n, motivo: motivo.value.trim() };
+    });
+    dlg.addEventListener("close", () => { resolver(resultado); dlg.remove(); });
+    dlg.showModal();
+    total.select();
+  });
+}
+
 // Lugar reservado mientras carga (en vez de "Cargando…")
 function esqueleto(n = 3, variante = "") {
   return `<div class="esq" aria-hidden="true">${`<div class="esq__fila${variante ? ` esq__fila--${variante}` : ""}"></div>`.repeat(n)}</div>`;
@@ -612,6 +681,7 @@ function tarjetaPedido(p) {
     const pago = [
       p.descuento_cantidad ? `Descuento por cantidad: -${formato.format(p.descuento_cantidad)}` : "",
       p.descuento_pago ? `Descuento por transferencia: -${formato.format(p.descuento_pago)}` : "",
+      Number(p.ajuste) ? `Ajuste a mano: ${Number(p.ajuste) < 0 ? "-" : "+"}${formato.format(Math.abs(Number(p.ajuste)))}${p.ajuste_motivo ? ` (${escapar(p.ajuste_motivo)})` : ""}` : "",
       metodoPago ? `Pago: ${escapar(metodoPago.etiqueta)}` : "",
     ].filter(Boolean).map((t) => `<p class="pedido__extra">${t}</p>`).join("");
     // undefined = falta la migración: sin dato, no se muestra como "sin enviar"
@@ -646,6 +716,7 @@ function tarjetaPedido(p) {
       ${cliente}${pago}${cupon}${puntos}${entrega}${estadoMail}${selectorMetodoMp(p)}${panelDespacho(p)}
       <div class="pedido__actions">
         <button class="p-btn p-texto" data-action="eliminar" data-id="${escapar(p.id)}" title="Eliminar pedido"><svg class="ico"><use href="#a-tacho"/></svg>Eliminar</button>
+        ${["aprobado", "pendiente"].includes(p.estado) ? `<button class="p-btn p-sec" data-action="ajustar-monto" data-id="${escapar(p.id)}" title="Cambiar lo que se cobró (cupón olvidado, descuento a mano)"><svg class="ico"><use href="#a-editar"/></svg>Ajustar monto</button>` : ""}
         ${p.estado === "aprobado" && pagableConTransferencia(p) ? `<button class="p-btn p-sec" data-action="aplicar-transferencia" data-id="${escapar(p.id)}" title="Si lo pagó por transferencia: aplica el 10% OFF"><svg class="ico"><use href="#a-billete"/></svg>Pagó por transferencia</button>` : ""}
         ${cancelable ? `<button class="p-btn p-peligro" data-action="cancelar" title="Cancelar este pedido ya cobrado: revierte puntos, cupón y stock"><svg class="ico"><use href="#a-ban"/></svg>Cancelar</button>` : ""}
         ${p.cliente_email && p.estado !== "cancelado" ? `<button class="p-btn p-sec" data-action="mail" data-id="${escapar(p.id)}" title="Enviar confirmación por mail"><svg class="ico"><use href="#a-mail"/></svg>${p.confirmacion_enviada ? "Reenviar" : "Confirmación"}</button>` : ""}
@@ -1929,6 +2000,22 @@ async function manejarAccionPedido(e) {
       if (!metodoPago) return;
     } else if (!await confirmar(`¿Confirmar el cobro?\n\nSe descuenta el stock y se suman los puntos.${pedido && pedido.cliente_email ? ` Le llega la confirmación por mail a ${pedido.cliente_email}.` : ""}`)) return;
   }
+  // Cambiar el monto cobrado (cupón olvidado, descuento a una conocida…)
+  if (action === "ajustar-monto") {
+    const pedido = buscarPedido(id);
+    if (!pedido) return;
+    const datos = await pedirAjuste(pedido);
+    if (!datos) return;
+    try {
+      await api("/api/admin-pedidos", { method: "POST", body: JSON.stringify({ accion: "ajustar", id, ...datos }) });
+      await cargarPedidos();
+      avisar(`${numeroDe(pedido)}: ahora figura ${formato.format(datos.total)}`);
+    } catch (err) {
+      avisar(err.message, { tipo: "error" });
+    }
+    return;
+  }
+
   // Pedido de WhatsApp ya cobrado a precio de lista que se pagó por transferencia
   if (action === "aplicar-transferencia") {
     const pedido = buscarPedido(id);

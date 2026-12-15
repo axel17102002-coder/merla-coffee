@@ -526,3 +526,30 @@ test("el descuento por transferencia no se aplica dos veces ni a otros canales",
   assert.equal(cambiosPorTransferencia({ origen: "mercadopago", total: 10000 }, 10), null);
   assert.equal(cambiosPorTransferencia({ origen: "whatsapp", total: 10000, cliente_email: null }, 10).puntos_ganados, 0);
 });
+
+// ===== Ajustar el monto cobrado =====
+const { cambiosPorAjuste } = require("../backend/functions/admin-pedidos.js");
+
+test("ajustar lo cobrado deja el total nuevo, anota la diferencia y recalcula los puntos sin el flete", () => {
+  const pedido = { total: 11500, envio_costo: 1500, cliente_email: "ana@test.com", puntos_ganados: 100, ajuste: 0 };
+  const r = cambiosPorAjuste(pedido, 10500, "  Cupón que me olvidé ");
+  assert.equal(r.cambios.total, 10500);
+  assert.equal(r.cambios.ajuste, -1000);
+  assert.equal(r.cambios.ajuste_motivo, "Cupón que me olvidé");
+  assert.equal(r.cambios.puntos_ganados, Math.floor(9000 / 100) * CONFIG_MOTOR.fidelidad.puntosPorCien);
+  assert.equal(r.difPuntos, r.cambios.puntos_ganados - 100);
+});
+
+test("un segundo ajuste se suma al primero", () => {
+  const r = cambiosPorAjuste({ total: 10500, envio_costo: 0, ajuste: -1000 }, 10000, "Redondeo");
+  assert.equal(r.cambios.ajuste, -1500);
+  assert.equal(r.cambios.puntos_ganados, 0); // sin email no hay puntos
+});
+
+test("no se ajusta sin motivo, al mismo monto, debajo del envío ni con un número raro", () => {
+  const p = { total: 5000, envio_costo: 1500 };
+  assert.ok(cambiosPorAjuste(p, 4000, "").error);
+  assert.ok(cambiosPorAjuste(p, 5000, "x").error);
+  assert.ok(cambiosPorAjuste(p, 1000, "x").error);
+  assert.ok(cambiosPorAjuste(p, "abc", "x").error);
+});

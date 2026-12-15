@@ -1664,3 +1664,14 @@ body { background: var(--crema); color: var(--texto); -webkit-font-smoothing: an
 .gasto__editar:hover { color: var(--acento); }
 .gasto--editando { background: var(--verde-suave); box-shadow: inset 3px 0 0 var(--acento); }
 #gasto-form .alta__pie { gap: 8px; }
+
+/* Ajustar monto cobrado */
+.ajuste .confirmar__cuerpo { text-align: left; }
+.ajuste__campo { display: grid; gap: 5px; margin-top: 12px; font-size: .82rem; font-weight: 700; color: var(--texto); }
+.ajuste__campo small { font-weight: 500; color: var(--gris); }
+.ajuste__campo input { border: 1px solid var(--borde); border-radius: 10px; padding: 11px 12px; font: inherit; font-weight: 400; font-size: 1rem; background: var(--blanco); color: var(--texto); }
+.ajuste__campo input:focus-visible { outline: none; border-color: var(--acento); box-shadow: 0 0 0 3px var(--anillo); }
+.ajuste__rapido { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ajuste__chip { border: 1px solid var(--borde); border-radius: 999px; padding: 5px 11px; background: var(--suave); color: var(--acento); font-size: .78rem; font-weight: 700; cursor: pointer; }
+.ajuste__chip:hover { border-color: var(--acento); }
+.ajuste__dif { margin: 8px 0 0; min-height: 1.2em; font-size: .84rem; font-weight: 700; color: var(--acento); }

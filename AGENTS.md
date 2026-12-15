@@ -167,6 +167,12 @@ una regla de precio/punto, va acá y aplica en ambos lados a la vez.
   cobrado se le aplica con "Pagó por transferencia" (`accion: "transferencia"`,
   descuenta los puntos de más). Cada pedido muestra costo y ganancia
   (`costoYGanancia`, misma cuenta que la contribución de Insights).
+- **Ajustar monto cobrado** (botón del detalle, `accion: "ajustar"`,
+  `cambiosPorAjuste` en `admin-pedidos.js`): el total pasa a ser lo cobrado de
+  verdad, la diferencia acumulada queda en `pedidos.ajuste` (negativo =
+  descuento) con `ajuste_motivo`, y los puntos se recalculan sin el flete (si ya
+  estaba cobrado, se corrige el saldo del cliente). Migración
+  `migracion-ajuste-monto.sql`. Los mails muestran la línea del ajuste.
 - **Mails al cliente en cada paso**: Mercado Pago cobrado → confirmación
   (webhook). "Marcar cobrado" (WhatsApp/manual) → confirmación automática desde
   `admin-pedidos` (muestra el descuento por transferencia si hubo). "Marcar

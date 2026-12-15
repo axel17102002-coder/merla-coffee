@@ -43,6 +43,31 @@ function cambiosPorTransferencia(pedido, redondeo) {
   };
 }
 
+// Ajustar el monto cobrado (un cupón que se olvidó, un descuento a mano): el
+// total pasa a ser lo que de verdad se cobró, la diferencia queda en `ajuste`
+// con su motivo y los puntos se recalculan sobre los productos (no el flete).
+// Devuelve los campos a guardar y cuántos puntos cambian, o { error }.
+function cambiosPorAjuste(pedido, nuevoTotal, motivo) {
+  const total = Math.round(Number(nuevoTotal));
+  if (!Number.isFinite(total) || total < 0) return { error: "Poné un monto válido" };
+  const envio = Math.max(0, Number(pedido.envio_costo) || 0);
+  if (total < envio) return { error: `El monto no puede ser menor al envío (${envio})` };
+  const anterior = Number(pedido.total) || 0;
+  if (total === anterior) return { error: "Es el mismo monto que ya tiene" };
+  const texto = String(motivo || "").replace(/\s+/g, " ").trim().slice(0, 120);
+  if (!texto) return { error: "Contá por qué cambia el monto (queda anotado en el pedido)" };
+  const puntos = pedido.cliente_email ? Math.floor((total - envio) / 100) * CONFIG.fidelidad.puntosPorCien : 0;
+  return {
+    cambios: {
+      total,
+      ajuste: (Number(pedido.ajuste) || 0) + (total - anterior),
+      ajuste_motivo: texto,
+      puntos_ganados: puntos,
+    },
+    difPuntos: puntos - (Number(pedido.puntos_ganados) || 0),
+  };
+}
+
 async function traerPedidoParaCobro(id) {
   const [pedido] = await sb(`pedidos?id=eq.${encodeURIComponent(id)}&select=id,origen,estado,total,envio_costo,descuento_pago,cliente_email,puntos_ganados&limit=1`);
   return pedido || null;
@@ -86,6 +111,7 @@ async function traerPedidos(busqueda, limite) {
   const filtro = filtroBusqueda(busqueda);
   const orden = `${filtro}&order=creado.desc&limit=${limite}`;
   const intentos = [
+    ",mp_metodo,confirmacion_enviada,metodo_pago,descuento_pago,estado_entrega,tracking_codigo,tracking_url,despachado_en,envio_costo_real,recordatorio_enviado,ajuste,ajuste_motivo",
     ",mp_metodo,confirmacion_enviada,metodo_pago,descuento_pago,estado_entrega,tracking_codigo,tracking_url,despachado_en,envio_costo_real,recordatorio_enviado",
     ",mp_metodo,confirmacion_enviada,metodo_pago,descuento_pago,estado_entrega,tracking_codigo,tracking_url,despachado_en,envio_costo_real",
     ",mp_metodo,confirmacion_enviada,metodo_pago,descuento_pago",
@@ -278,6 +304,34 @@ exports.handler = async (event) => {
         return { statusCode, headers, body: JSON.stringify(cuerpo) };
       }
       const { accion, id } = body;
+
+      // Ajustar el monto cobrado (cobrado o por cobrar)
+      if (accion === "ajustar") {
+        let pedido;
+        try {
+          [pedido] = await sb(`pedidos?id=eq.${encodeURIComponent(id)}&select=id,estado,total,envio_costo,cliente_email,puntos_ganados,ajuste&limit=1`);
+        } catch (err) {
+          return { statusCode: 409, headers, body: JSON.stringify({ error: "Falta correr supabase/migracion-ajuste-monto.sql en Supabase (SQL Editor)" }) };
+        }
+        if (!pedido || !["aprobado", "pendiente"].includes(pedido.estado)) {
+          return { statusCode: 409, headers, body: JSON.stringify({ error: "Solo se ajustan pedidos cobrados o por cobrar" }) };
+        }
+        const r = cambiosPorAjuste(pedido, body.total, body.motivo);
+        if (r.error) return { statusCode: 400, headers, body: JSON.stringify({ error: r.error }) };
+        await sb(`pedidos?id=eq.${encodeURIComponent(id)}`, { method: "PATCH", body: { ...r.cambios, actualizado: new Date().toISOString() } });
+        // Ya cobrado: los puntos se sumaron con el monto viejo → se corrige la diferencia
+        if (pedido.estado === "aprobado" && pedido.cliente_email && r.difPuntos !== 0) {
+          const email = String(pedido.cliente_email).trim().toLowerCase();
+          const [cliente] = await sb(`clientes?email=eq.${encodeURIComponent(email)}&select=puntos&limit=1`);
+          if (cliente) {
+            await sb(`clientes?email=eq.${encodeURIComponent(email)}`, {
+              method: "PATCH",
+              body: { puntos: Math.max(0, (Number(cliente.puntos) || 0) + r.difPuntos) },
+            });
+          }
+        }
+        return { statusCode: 200, headers, body: JSON.stringify({ ok: true, ...r.cambios }) };
+      }
 
       // Cobrado por transferencia después de aprobado: corrige total y puntos
       if (accion === "transferencia") {
@@ -480,3 +534,4 @@ exports.handler = async (event) => {
 };
 
 module.exports.cambiosPorTransferencia = cambiosPorTransferencia;
+module.exports.cambiosPorAjuste = cambiosPorAjuste;
