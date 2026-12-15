@@ -294,5 +294,9 @@ una regla de precio/punto, va acá y aplica en ambos lados a la vez.
   Auth propia: `Authorization: Bearer <VENTAS_TOKEN>` por `timingSafeEqual`,
   nunca `X-Admin-Token` (a una app externa no se le da la clave de admin); sin
   el secreto responde 503. Pagina de a 1000. Tests: `test/ventas.test.js`.
+- **Widget del iPhone** (`/api/widget-resumen`, `backend/lib/widget.js`): es
+  PÚBLICO a propósito (un widget no puede guardar la clave de admin). Lleva solo
+  cantidades por etapa, números de pedido, ventas por día y stock bajo; **nunca
+  datos de clientes** (el test lo controla). Si sumás un campo, que siga así.
 - **Sin credenciales de un servicio no se rompe nada**: mails (Brevo) y envío a
   domicilio (Zipnova) se degradan con aviso; el resto sigue funcionando.
