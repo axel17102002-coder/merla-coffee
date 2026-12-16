@@ -89,3 +89,14 @@ test("el código para la tarjeta no pide 350 puntos, pero sí que el email haya 
     globalThis.fetch = original;
   }
 });
+
+test("acepta el JSON entero de la cuenta de servicio en GOOGLE_WALLET_SA_KEY", async () => {
+  sinClaves();
+  process.env.GOOGLE_WALLET_ISSUER_ID = "3388000000012345678";
+  process.env.GOOGLE_WALLET_SA_EMAIL = "otra-cosa";
+  process.env.GOOGLE_WALLET_SA_KEY = JSON.stringify({ type: "service_account", client_email: "x@p.iam.gserviceaccount.com", private_key: privateKey.export({ type: "pkcs8", format: "pem" }) });
+  const url = await wallet.linkGuardar({ email: "ana@ejemplo.com", puntos: 1 });
+  const p = JSON.parse(Buffer.from(url.split("/save/")[1].split(".")[1], "base64url").toString());
+  assert.equal(p.iss, "x@p.iam.gserviceaccount.com");
+  sinClaves();
+});

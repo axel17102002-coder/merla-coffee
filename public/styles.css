@@ -2171,12 +2171,10 @@ section[id], footer[id] { scroll-margin-top: 90px; }
 
 /* Tarjeta Club Merla en Google Wallet */
 .club__wallet { margin-top: 6px; }
-.boton-wallet {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px;
-  background: #1f1f1f; color: #fff; font: inherit; font-weight: 600; font-size: 0.95rem; cursor: pointer;
+.boton-wallet { /* el botón oficial de Google, sin tocar: solo el área del toque */
+  display: inline-block; margin: 8px 0; padding: 0; border: 0; background: none; cursor: pointer; line-height: 0;
 }
-.boton-wallet:hover { background: #3c3c3c; }
+.boton-wallet img { display: block; height: 48px; width: auto; }
 .boton-wallet:disabled { opacity: 0.6; cursor: wait; }
 .club__codigo p { margin: 12px 0 0; font-size: 0.9rem; color: var(--verde) !important; }
 .club__codigo strong { color: inherit !important; }

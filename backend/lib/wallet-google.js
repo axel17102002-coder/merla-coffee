@@ -27,9 +27,19 @@ const VERDE = "#2f4a36";
 
 function config() {
   const issuerId = String(process.env.GOOGLE_WALLET_ISSUER_ID || "").trim();
-  const saEmail = String(process.env.GOOGLE_WALLET_SA_EMAIL || "").trim();
-  // Pegada desde el JSON puede venir con "\n" escritos en vez de saltos de línea
-  const saKey = String(process.env.GOOGLE_WALLET_SA_KEY || "").replace(/\\n/g, "\n").trim();
+  let saEmail = String(process.env.GOOGLE_WALLET_SA_EMAIL || "").trim().replace(/^"|"$/g, "");
+  let crudo = String(process.env.GOOGLE_WALLET_SA_KEY || "").trim();
+  // Se acepta también el JSON entero de la cuenta de servicio: de ahí salen la
+  // clave y el email (así no hay que copiar a mano solo una parte).
+  if (crudo.startsWith("{")) {
+    try {
+      const json = JSON.parse(crudo);
+      crudo = json.private_key || "";
+      if (json.client_email) saEmail = json.client_email;
+    } catch { /* no era JSON válido: se intenta como clave suelta */ }
+  }
+  // Pegada desde el JSON puede venir entre comillas y con "\n" escritos en vez de saltos
+  const saKey = crudo.replace(/^"|",?$/g, "").replace(/\\n/g, "\n").trim();
   return { issuerId, saEmail, saKey };
 }
 const walletActivo = () => { const c = config(); return Boolean(c.issuerId && c.saEmail && c.saKey); };
