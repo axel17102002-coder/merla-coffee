@@ -2225,7 +2225,7 @@ async function pedirCodigoWallet(email) {
     const res = await fetch("/api/canje-codigo", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email }),
+      body: JSON.stringify({ email, para: "wallet" }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || "No pudimos mandarte el código");

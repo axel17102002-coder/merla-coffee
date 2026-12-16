@@ -74,3 +74,18 @@ test("sin el pase del código por mail no se arma la tarjeta", async () => {
   assert.equal(paseAjeno.statusCode, 403);
   sinClaves();
 });
+
+test("el código para la tarjeta no pide 350 puntos, pero sí que el email haya comprado", async () => {
+  const canjeCodigo = require("../backend/functions/canje-codigo.js").handler;
+  const original = globalThis.fetch;
+  let pedido = "";
+  globalThis.fetch = async (url) => { pedido = String(url); return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } }); };
+  try {
+    const r = await canjeCodigo({ httpMethod: "POST", headers: { "x-forwarded-for": "10.0.0.9" }, body: JSON.stringify({ email: "nadie@ejemplo.com", para: "wallet" }) });
+    assert.equal(r.statusCode, 400);
+    assert.match(JSON.parse(r.body).error, /primera compra/);
+    assert.match(pedido, /clientes\?email=eq\.nadie%40ejemplo\.com/);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
