@@ -298,5 +298,14 @@ una regla de precio/punto, va acá y aplica en ambos lados a la vez.
   PÚBLICO a propósito (un widget no puede guardar la clave de admin). Lleva solo
   cantidades por etapa, números de pedido, ventas por día y stock bajo; **nunca
   datos de clientes** (el test lo controla). Si sumás un campo, que siga así.
+- **Tarjeta Club Merla en Google Wallet** (`backend/lib/wallet-google.js`,
+  `/api/wallet`, botón en la sección Club Merla de la tienda): pide el mismo
+  pase del código por mail que el canje. El link firma un JWT RS256 (WebCrypto)
+  con la cuenta de servicio; el id de la tarjeta es un HMAC del email (Google no
+  ve el email en los ids). Cada cambio de puntos (`acreditarPagoMp` y los POST
+  de `admin-pedidos`) llama `sincronizarWalletDePedido`, que nunca lanza.
+  Secrets: `GOOGLE_WALLET_ISSUER_ID`, `GOOGLE_WALLET_SA_EMAIL`,
+  `GOOGLE_WALLET_SA_KEY`; sin ellos el botón no aparece. Si sumás otro lugar
+  que mueva puntos, sincronizá la tarjeta ahí también.
 - **Sin credenciales de un servicio no se rompe nada**: mails (Brevo) y envío a
   domicilio (Zipnova) se degradan con aviso; el resto sigue funcionando.

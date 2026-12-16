@@ -22,6 +22,7 @@ const { esAdmin, respuestaNoAutorizado } = require("../lib/admin.js");
 const { itemsConCosto, obtenerCostos } = require("../lib/costos.js");
 const { enviarConfirmacion, enviarAvisoEntregado } = require("../lib/avisos.js");
 const { CONFIG, METODOS_MP, METODOS_PAGO_MANUAL, ESTADOS_ENTREGA, urlTracking, ORIGENES_MANUALES, calcularDescuentosManual, precioTransferencia } = require("../../public/motor.js");
+const { walletActivo, sincronizarWalletDePedido } = require("../lib/wallet-google.js");
 
 // Un pedido de WhatsApp se guarda a precio de lista: el 10% OFF por
 // transferencia recién se sabe al cobrarlo. Devuelve los campos con el
@@ -531,6 +532,19 @@ exports.handler = async (event) => {
     console.error("admin-pedidos:", err);
     return { statusCode: 502, headers, body: JSON.stringify({ error: "No se pudieron gestionar los pedidos" }) };
   }
+};
+
+// Cobrar, cancelar, ajustar o aplicar la transferencia mueven los puntos del
+// cliente: después, su tarjeta de Google Wallet (si la tiene) se pone al día.
+const manejarPedidos = exports.handler;
+exports.handler = async (event) => {
+  const respuesta = await manejarPedidos(event);
+  if (event.httpMethod === "POST" && respuesta.statusCode === 200 && walletActivo()) {
+    let id = null;
+    try { id = JSON.parse(event.body || "{}").id || JSON.parse(respuesta.body || "{}").id; } catch { id = null; }
+    if (id && /^[0-9a-f-]{36}$/i.test(String(id))) await sincronizarWalletDePedido(`id=eq.${id}`);
+  }
+  return respuesta;
 };
 
 module.exports.cambiosPorTransferencia = cambiosPorTransferencia;

@@ -8,6 +8,7 @@
 const { sb, sbRpc } = require("./supabase.js");
 const { registrarPagoMp } = require("./mercadopago.js");
 const { avisarVentaPorRef, avisarPagoRaro } = require("./avisos.js");
+const { sincronizarWalletDePedido } = require("./wallet-google.js");
 
 // Pedido al que apunta la referencia del pago. `undefined` si no se pudo leer
 // (por ejemplo, falta la migración de mp_pago_id): ahí seguimos sin el chequeo.
@@ -42,6 +43,8 @@ async function acreditarPagoMp(pago) {
 
   // Solo avisamos la primera vez (la RPC dice si ya estaba procesado)
   if (r && r.ok && !r.ya_procesado) await avisarVentaPorRef(ref);
+  // Sumó (o gastó) puntos: la tarjeta de Google Wallet, si la tiene, se pone al día
+  if (r && r.ok && !r.ya_procesado) await sincronizarWalletDePedido(`modo_id=eq.${encodeURIComponent(ref)}`);
 
   // Cobramos y el pedido no existe (por ejemplo, se pagó un link viejo cuyo
   // pedido ya se había borrado): que no pase desapercibido.

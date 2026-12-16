@@ -2156,6 +2156,125 @@ async function consultarClub() {
   }
 }
 
+// ===== Tarjeta Club Merla en Google Wallet =====
+// Pide el mismo pase que el canje de puntos (código por mail): la tarjeta
+// muestra el saldo y el email, así que solo la saca el dueño de la casilla.
+let walletEmailCodigo = null; // email al que le mandamos el código para la tarjeta
+
+function emailClub() {
+  const v = ($("#club-email") && $("#club-email").value.trim().toLowerCase()) || emailCliente();
+  return emailValido(v) ? v : "";
+}
+
+function paseDe(email) {
+  try {
+    const p = JSON.parse(localStorage.getItem("merla-canje-pase") || "null");
+    return p && p.email === email && p.vence > Date.now() ? p.pase : null;
+  } catch {
+    return null;
+  }
+}
+
+async function prepararWallet() {
+  const caja = $("#club-wallet");
+  if (!caja) return;
+  try {
+    const res = await fetch("/api/wallet");
+    const data = await res.json();
+    caja.hidden = !data.google;
+  } catch {
+    caja.hidden = true;
+  }
+}
+
+async function agregarAWallet() {
+  const email = emailClub();
+  if (!email) {
+    mostrarToast("Escribí tu email arriba para armar tu tarjeta");
+    if ($("#club-email")) $("#club-email").focus();
+    return;
+  }
+  const pase = paseDe(email);
+  if (!pase) return pedirCodigoWallet(email);
+  const btn = $("#club-wallet-btn");
+  btn.disabled = true;
+  try {
+    const res = await fetch("/api/wallet", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, canjePase: pase }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (data.codigo === "canje_sin_verificar") {
+      localStorage.removeItem("merla-canje-pase");
+      return pedirCodigoWallet(email);
+    }
+    if (!res.ok || !data.url) throw new Error(data.error || "No pudimos armar tu tarjeta");
+    window.location.href = data.url;
+  } catch (err) {
+    mostrarToast(`⚠️ ${err.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function pedirCodigoWallet(email) {
+  const btn = $("#club-wallet-btn");
+  btn.disabled = true;
+  try {
+    const res = await fetch("/api/canje-codigo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "No pudimos mandarte el código");
+    walletEmailCodigo = email;
+    $("#club-codigo-email").textContent = email;
+    $("#club-codigo").hidden = false;
+    $("#club-codigo-input").value = "";
+    $("#club-codigo-input").focus();
+  } catch (err) {
+    mostrarToast(`⚠️ ${err.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function confirmarCodigoWallet() {
+  const email = walletEmailCodigo;
+  const codigo = $("#club-codigo-input").value.replace(/\D/g, "");
+  if (!email) return;
+  if (codigo.length !== 6) {
+    mostrarToast("Ingresá los 6 dígitos del código que te llegó por mail");
+    return;
+  }
+  const btn = $("#club-codigo-ok");
+  btn.disabled = true;
+  try {
+    const res = await fetch("/api/canje-verificar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, codigo }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "El código no es correcto");
+    // El mismo pase sirve para canjear puntos desde el carrito
+    localStorage.setItem("merla-canje-pase", JSON.stringify({
+      email,
+      pase: data.pase,
+      vence: Number(String(data.pase).split(".")[0]) || 0,
+    }));
+    $("#club-codigo").hidden = true;
+    walletEmailCodigo = null;
+    await agregarAWallet();
+  } catch (err) {
+    mostrarToast(`⚠️ ${err.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 // ===== UI: carrito drawer =====
 function abrirCarrito() {
   $("#cart").hidden = false;
@@ -2416,6 +2535,12 @@ document.addEventListener("keydown", (e) => {
 });
 
 $("#club-consultar").addEventListener("click", consultarClub);
+if ($("#club-wallet-btn")) {
+  $("#club-wallet-btn").addEventListener("click", agregarAWallet);
+  $("#club-codigo-ok").addEventListener("click", confirmarCodigoWallet);
+  $("#club-codigo-input").addEventListener("keydown", (e) => { if (e.key === "Enter") confirmarCodigoWallet(); });
+  prepararWallet();
+}
 $("#club-email").addEventListener("keydown", (e) => {
   if (e.key === "Enter") consultarClub();
 });

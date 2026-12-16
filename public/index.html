@@ -309,6 +309,16 @@
             <button id="club-consultar">Consultar</button>
           </div>
           <p class="club__saldo" id="club-saldo"></p>
+          <div class="club__wallet" id="club-wallet" hidden>
+            <button type="button" class="boton-wallet" id="club-wallet-btn">Agregar a Google Wallet</button>
+            <div class="club__codigo" id="club-codigo" hidden>
+              <p>Para armar tu tarjeta te mandamos un código a <strong id="club-codigo-email"></strong>.</p>
+              <div class="club__form">
+                <input type="text" id="club-codigo-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Código de 6 dígitos" aria-label="Código que te llegó por mail">
+                <button type="button" id="club-codigo-ok">Confirmar</button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>

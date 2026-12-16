@@ -44,6 +44,7 @@ import { handler as cotizarEnvio } from "../backend/functions/cotizar-envio.js";
 import { handler as feed } from "../backend/functions/feed.js";
 import { handler as ventas } from "../backend/functions/ventas.js";
 import { handler as widgetResumen } from "../backend/functions/widget-resumen.js";
+import { handler as wallet } from "../backend/functions/wallet.js";
 
 const rutas = {
   "tienda": adaptar(tienda),
@@ -81,6 +82,7 @@ const rutas = {
   "feed": adaptar(feed),
   "ventas": adaptar(ventas),
   "widget-resumen": adaptar(widgetResumen),
+  "wallet": adaptar(wallet),
 };
 
 function cargarEnv(env) {
