@@ -186,4 +186,17 @@ async function sincronizarWalletDePedido(filtro) {
   }
 }
 
-module.exports = { walletActivo, linkGuardar, sincronizarPuntosWallet, sincronizarWalletDePedido, datosPuntos, idObjeto, objeto, clase, firmarJwt };
+// Diagnóstico sin datos de nadie: ¿la clave se puede leer? ¿Google la acepta?
+// Devuelve solo "ok" o el motivo (nunca la clave ni el token).
+async function probarWallet() {
+  const { issuerId, saEmail, saKey } = config();
+  const r = { issuer: /^\d{10,25}$/.test(issuerId) ? "ok" : "el Issuer ID no parece un número",
+    cuenta: /@.+\.iam\.gserviceaccount\.com$/.test(saEmail) ? "ok" : "el email no parece de una cuenta de servicio",
+    clave: "ok", google: "sin probar" };
+  if (!/-----BEGIN PRIVATE KEY-----/.test(saKey)) r.clave = "no empieza con -----BEGIN PRIVATE KEY-----";
+  try { await clavePrivada(saKey); } catch (err) { r.clave = `no se pudo leer: ${err.message}`; return r; }
+  try { token = { valor: null, vence: 0 }; await tokenAcceso(); r.google = "ok"; } catch (err) { r.google = err.message; }
+  return r;
+}
+
+module.exports = { walletActivo, probarWallet, linkGuardar, sincronizarPuntosWallet, sincronizarWalletDePedido, datosPuntos, idObjeto, objeto, clase, firmarJwt };

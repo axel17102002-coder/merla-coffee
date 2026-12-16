@@ -6,14 +6,21 @@
 
 const { paseValido } = require("../lib/canje.js");
 const { sb } = require("../lib/supabase.js");
-const { walletActivo, linkGuardar } = require("../lib/wallet-google.js");
+const { walletActivo, linkGuardar, probarWallet } = require("../lib/wallet-google.js");
 const { permitir, claveDe } = require("../lib/limite.js");
 
 const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
 const responder = (statusCode, cuerpo) => ({ statusCode, headers, body: JSON.stringify(cuerpo) });
 
 exports.handler = async (event) => {
-  if (event.httpMethod === "GET") return responder(200, { google: walletActivo() });
+  if (event.httpMethod === "GET") {
+    // ?probar=1 → diagnóstico de la configuración (sin datos de clientes)
+    if ((event.queryStringParameters || {}).probar && walletActivo()) {
+      if (!permitir(claveDe("wallet-probar", event), { max: 5, ventanaMs: 60000 }).ok) return responder(429, { error: "Esperá un minuto" });
+      return responder(200, { google: true, diagnostico: await probarWallet() });
+    }
+    return responder(200, { google: walletActivo() });
+  }
   if (event.httpMethod !== "POST") return responder(405, { error: "Método no permitido" });
   if (!walletActivo()) return responder(503, { error: "La tarjeta de Wallet todavía no está disponible" });
 
@@ -32,6 +39,6 @@ exports.handler = async (event) => {
     return responder(200, { url });
   } catch (err) {
     console.error("wallet:", err.message);
-    return responder(502, { error: "No pudimos armar tu tarjeta. Probá de nuevo." });
+    return responder(502, { error: "No pudimos armar tu tarjeta. Probá de nuevo en un rato." });
   }
 };
